@@ -216,7 +216,7 @@ function clean(o){
  M.arrows=(o.arrows||[]).map(a=>({id:s(a.id)||uid(),x:num(a.x,0),y:num(a.y,0),rev:!!a.rev}));
  M.icons=(o.icons||[]).filter(i=>kind(i.kind)).map(i=>({id:s(i.id)||uid(),kind:i.kind,x:num(i.x,0),y:num(i.y,0),size:num(i.size,44),color:col(i.color,ICO[i.kind]?.[1]||"#FFFFFF")}));
  M.labels=(o.labels||[]).map(t=>({id:s(t.id)||uid(),ko:s(t.ko),en:s(t.en),x:num(t.x,0),y:num(t.y,0),size:num(t.size,23),color:col(t.color,"#8C8C8C"),al:al(t.al),it:!!t.it,wt:num(t.wt,400)}));
- const g=o.legend||{};M.legend={on:g.on!==false,x:num(g.x,40),y:num(g.y,40),w:num(g.w,400),s:num(g.s,1)};return M;
+ const g=o.legend||{};M.legend={on:g.on!==false,x:num(g.x,40),y:num(g.y,40),w:num(g.w,400),s:num(g.s,1)};return heal(M);
 }
 
 /* ───── 상태 ───── */
@@ -234,16 +234,30 @@ function travel(a,b){if(!a.length)return;b.push(snapS());M=JSON.parse(a.pop());s
 /* ───── 기하 ───── */
 const segsOf=p=>{const n=p.pts.length,r=[];for(let i=0;i<n-(p.closed?0:1);i++)r.push([i,(i+1)%n]);return r};
 function proj(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0,x=a[0]+dx*t,y=a[1]+dy*t;return {x,y,t,d:Math.hypot(p[0]-x,p[1]-y)}}
-function hostsOf(p,m,tol,f){const r=[];for(const q of m.paths)if(f?f(q):q.k=="line")for(const [i,j] of segsOf(q)){const h=proj(p,q.pts[i],q.pts[j]);if(h.d<=tol)r.push({...h,q,i,j})}return r.sort((a,b)=>a.d-b.d)}
+/* 둥근 모서리의 실제 호. 그리기와 역 붙이기가 같은 모양을 쓴다 */
+function corner(pts,i,closed){const n=pts.length,p=pts[i],r=p[2]||0;if(!r||!closed&&(!i||i==n-1))return null;
+ const a=pts[(i-1+n)%n],b=pts[(i+1)%n],u=[a[0]-p[0],a[1]-p[1]],v=[b[0]-p[0],b[1]-p[1]],lu=Math.hypot(...u),lv=Math.hypot(...v);if(lu<=.1||lv<=.1)return null;
+ const f=Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/lu/lv)))/2;if(f<=.05||f>=1.55)return null;
+ const tn=Math.tan(f),c=Math.min(r/tn,lu/2,lv/2),R=c*tn,s=[p[0]+u[0]/lu*c,p[1]+u[1]/lu*c],e=[p[0]+v[0]/lv*c,p[1]+v[1]/lv*c],w=[u[0]/lu+v[0]/lv,u[1]/lu+v[1]/lv],k=R/Math.sin(f)/Math.hypot(...w),o=[p[0]+w[0]*k,p[1]+w[1]*k];
+ const a0=Math.atan2(s[1]-o[1],s[0]-o[0]),da=wrap(Math.atan2(e[1]-o[1],e[0]-o[0])-a0);
+ return {s,e,R,sw:u[0]*v[1]-u[1]*v[0]<0?1:0,o,a0,da,at:t=>[o[0]+R*Math.cos(a0+da*t),o[1]+R*Math.sin(a0+da*t)]}}
+const wrap=a=>a>Math.PI?a-2*Math.PI:a<-Math.PI?a+2*Math.PI:a;
+/* 점 p에서 가장 가까운 곳을 구간과 호마다 하나씩. i·j·t는 꺾은선 기준, v·u는 호 기준 */
+function curveHits(q,p){const P=q.pts,n=P.length,K=P.map((_,i)=>corner(P,i,q.closed)),r=[],raw=(i,j,h)=>{const a=P[i],b=P[j],dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;return L?Math.max(0,Math.min(1,((h[0]-a[0])*dx+(h[1]-a[1])*dy)/L)):0};
+ for(const [i,j] of segsOf(q)){const h=proj(p,K[i]?.e||P[i],K[j]?.s||P[j]);r.push({x:h.x,y:h.y,d:h.d,q,i,j,t:raw(i,j,[h.x,h.y]),ang:Math.atan2(P[j][1]-P[i][1],P[j][0]-P[i][0])})}
+ K.forEach((k,v)=>{if(!k)return;let u=wrap(wrap(Math.atan2(p[1]-k.o[1],p[0]-k.o[0])-k.a0))/k.da;if(!(u>=0&&u<=1))u=Math.hypot(p[0]-k.s[0],p[1]-k.s[1])<=Math.hypot(p[0]-k.e[0],p[1]-k.e[1])?0:1;
+  const h=k.at(u),i=u<.5?(v-1+n)%n:v,j=u<.5?v:(v+1)%n;r.push({x:h[0],y:h[1],d:Math.hypot(p[0]-h[0],p[1]-h[1]),q,i,j,t:raw(i,j,h),v,u,ang:k.a0+k.da*u+Math.sign(k.da)*Math.PI/2})});return r}
+/* 꺾은선 위의 점을 같은 자리의 곡선 위로 옮긴다 */
+function onCurve(q,p,i,j){const h=curveHits(q,p).filter(h=>h.v==null?h.i==i&&h.j==j:h.v==i||h.v==j).sort((a,b)=>a.d-b.d)[0];return h?[h.x,h.y]:p}
+function onPath(q,h){if(h.v!=null&&q.pts[h.v]){const k=corner(q.pts,h.v,q.closed);return k?k.at(h.u):q.pts[h.v].slice(0,2)}const a=q.pts[h.i],b=q.pts[h.j];return a&&b?onCurve(q,[a[0]+(b[0]-a[0])*h.t,a[1]+(b[1]-a[1])*h.t],h.i,h.j):null}
+function hostsOf(p,m,tol,f){const r=[];for(const q of m.paths)if(f?f(q):q.k=="line")for(const h of curveHits(q,p))if(h.d<=tol)r.push(h);return r.sort((a,b)=>a.d-b.d)}
+/* 예전에 꺾은선에 붙여 저장한 역과 화살표를 곡선 위로 옮긴다 */
+function heal(m){const fix=p=>{const h=hostsOf(p,m,2.5)[0];if(h)return h.v!=null&&h.d>.3?[r1(h.x),r1(h.y)]:null;for(const q of m.paths)if(q.k=="line")for(const [i,j] of segsOf(q))if(proj(p,q.pts[i],q.pts[j]).d<=2.5)return onCurve(q,p,i,j).map(r1);return null};
+ for(const s of m.stations)s.pts=s.pts.map(p=>fix(p)||p);for(const a of m.arrows){const h=fix([a.x,a.y]);if(h)[a.x,a.y]=h}return m}
 function cross(a,d,b,e){const c=d[0]*e[1]-d[1]*e[0];if(Math.abs(c)<1e-9)return null;const t=((b[0]-a[0])*e[1]-(b[1]-a[1])*e[0])/c;return [a[0]+d[0]*t,a[1]+d[1]*t]}
 const r1=v=>Math.round(v*10)/10;
 function dOf(pts,closed){
- const n=pts.length;let d="";const at=i=>pts[(i+n)%n];
- for(let i=0;i<n;i++){const p=pts[i],r=p[2]||0;let s=[p[0],p[1]],e=null,arc="";
-  if(r&&(closed||i&&i<n-1)){const a=at(i-1),b=at(i+1),u=[a[0]-p[0],a[1]-p[1]],v=[b[0]-p[0],b[1]-p[1]],lu=Math.hypot(...u),lv=Math.hypot(...v);
-   if(lu>.1&&lv>.1){const cs=(u[0]*v[0]+u[1]*v[1])/lu/lv,f=Math.acos(Math.max(-1,Math.min(1,cs)))/2,tn=Math.tan(f);
-    if(f>.05&&f<1.55){const c=Math.min(r/tn,lu/2,lv/2),R=c*tn;s=[p[0]+u[0]/lu*c,p[1]+u[1]/lu*c];e=[p[0]+v[0]/lv*c,p[1]+v[1]/lv*c];arc=`A${r1(R)} ${r1(R)} 0 0 ${u[0]*v[1]-u[1]*v[0]<0?1:0} ${r1(e[0])} ${r1(e[1])}`}}}
-  d+=(i?"L":"M")+r1(s[0])+" "+r1(s[1])+arc}
+ let d="";pts.forEach((p,i)=>{const k=corner(pts,i,closed),s=k?k.s:p;d+=(i?"L":"M")+r1(s[0])+" "+r1(s[1])+(k?`A${r1(k.R)} ${r1(k.R)} 0 0 ${k.sw} ${r1(k.e[0])} ${r1(k.e[1])}`:"")});
  return d+(closed?"Z":"")}
 function offsetPts(p,o){const n=p.pts.length,S=segsOf(p).map(([i,j])=>{const a=p.pts[i],b=p.pts[j],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return {a:[a[0]-dy/l*o,a[1]+dx/l*o],b:[b[0]-dy/l*o,b[1]+dx/l*o],d:[dx,dy]}});
  return p.pts.map((v,i)=>{const A=S[p.closed?(i-1+n)%n:i-1],B=S[i],q=A&&B?cross(A.a,A.d,B.a,B.d)||B.a:A?A.b:B.a;return [r1(q[0]),r1(q[1]),...(v[2]?[v[2]]:[])]})}
@@ -281,7 +295,7 @@ function geom(){
  if(on("geo"))for(const p of M.paths){if(p.k=="area")o+=`<path d="${dOf(p.pts,1)}" fill="${p.color}"/>`;if(p.k=="river")o+=`<path d="${dOf(p.pts,p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-linejoin="round"/>`}
  if(on("border"))for(const p of M.paths)if(p.k=="border")o+=`<path d="${dOf(p.pts,p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-dasharray="${p.w*4.4} ${p.w*2.4}"/>`;
  if(on("line")){for(const l of M.lines)for(const p of M.paths)if(p.k=="line"&&p.line==l.id)o+=lineSvg(dOf(p.pts,p.closed),l.color,l.w,l.sty)}
- if(on("arr"))for(const a of M.arrows){const h=hostsOf([a.x,a.y],M,8)[0];let g=0,w=13,c=`fill="#fff"`;if(h){const p=h.q.pts[h.i],q=h.q.pts[h.j];g=Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI;const l=lineOf(h.q.line);w=l.w;if(l.sty&&l.sty!="solid")c=`fill="${l.color}" stroke="#fff" stroke-width="3" paint-order="stroke"`}if(a.rev)g+=180;const z=w/13;o+=`<path d="M${-4.5*z} ${-4.6*z}L${5.5*z} 0L${-4.5*z} ${4.6*z}Z" ${c} transform="translate(${r1(a.x)} ${r1(a.y)}) rotate(${r1(g)})"/>`}
+ if(on("arr"))for(const a of M.arrows){const h=hostsOf([a.x,a.y],M,8)[0];let g=0,w=13,c=`fill="#fff"`;if(h){g=h.ang*180/Math.PI;const l=lineOf(h.q.line);w=l.w;if(l.sty&&l.sty!="solid")c=`fill="${l.color}" stroke="#fff" stroke-width="3" paint-order="stroke"`}if(a.rev)g+=180;const z=w/13;o+=`<path d="M${-4.5*z} ${-4.6*z}L${5.5*z} 0L${-4.5*z} ${4.6*z}Z" ${c} transform="translate(${r1(a.x)} ${r1(a.y)}) rotate(${r1(g)})"/>`}
  if(on("st"))for(const s of M.stations){
   if(s.mk=="cap"){const d=s.pts.length>1?dOf(s.pts):`M${s.pts[0][0]} ${s.pts[0][1]}h.01`,q=`fill="none" stroke-linecap="round" stroke-linejoin="round" d="${d}"`;o+=`<path ${q} stroke="#000" stroke-width="35"/><path ${q} stroke="#fff" stroke-width="26"/>`+s.pts.map(p=>{const c=dotCol(p);return `<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="${c||"#000"}"/>`}).join("")}
   else o+=s.pts.map(p=>s.mk=="ring"?`<circle cx="${p[0]}" cy="${p[1]}" r="11" fill="#fff" stroke="#000" stroke-width="4.5"/>`:`<circle cx="${p[0]}" cy="${p[1]}" r="5.2" fill="#fff"${dotEdge(p)}/>`).join("");o+=stIcons(s).map(i=>icoSvg(i.k,i.x,i.y,i.z)).join("")}
@@ -340,14 +354,14 @@ new ResizeObserver(()=>{if(M)fitted?fit():setView()}).observe(svg);
 const G=10,gr=v=>opt.grid?Math.round(v/G)*G:Math.round(v);
 const D8=[[1,0],[0,1],[1,1],[1,-1]];
 const kindOK=k=>q=>k=="line"?q.k=="line":q.k!="line";
-function vertNear(p,k,tol,skip){let b=null;for(const q of M.paths)if(kindOK(k)(q)&&q!==skip)for(const v of q.pts){const d=Math.hypot(v[0]-p[0],v[1]-p[1]);if(d<tol&&(!b||d<b.d))b={d,p:[v[0],v[1]],q}}return b}
+function vertNear(p,k,tol,skip,sharp){let b=null;for(const q of M.paths)if(kindOK(k)(q)&&q!==skip)for(const [i,v] of q.pts.entries()){if(sharp&&v[2]&&corner(q.pts,i,q.closed))continue;const d=Math.hypot(v[0]-p[0],v[1]-p[1]);if(d<tol&&(!b||d<b.d))b={d,p:[v[0],v[1]],q}}return b}
 function snapDraw(p,k,free){
- const tol=11/view.k,v=vertNear(p,k,tol);let r;
+ const tol=11/view.k,v=vertNear(p,k,tol,null,true);let r;
  const f=draft?.pts[0];if(f&&draft.pts.length>2&&Math.hypot(f[0]-p[0],f[1]-p[1])<tol){r=[f[0],f[1]];r.hit=r.close=true;return r}
  if(v){r=v.p;r.hit=true;return r}
  const a=draft?.pts.at(-1);
  if(a&&opt.octo&&!free){const dx=p[0]-a[0],dy=p[1]-a[1],n=Math.round(Math.atan2(dy,dx)/(Math.PI/4)),d=[Math.round(Math.cos(n*Math.PI/4)),Math.round(Math.sin(n*Math.PI/4))];
-  const h=hostsOf(p,M,tol*1.6,kindOK(k))[0];if(h){const A=h.q.pts[h.i],B=h.q.pts[h.j],c=cross(a,d,A,[B[0]-A[0],B[1]-A[1]]);if(c&&Math.hypot(c[0]-p[0],c[1]-p[1])<tol*2){r=c.map(r1);r.hit=true;return r}}
+  const h=hostsOf(p,M,tol*1.6,kindOK(k))[0];if(h&&h.v!=null){if(h.d<tol){r=[r1(h.x),r1(h.y)];r.hit=true;return r}}else if(h){const A=h.q.pts[h.i],B=h.q.pts[h.j],c=cross(a,d,A,[B[0]-A[0],B[1]-A[1]]);if(c&&Math.hypot(c[0]-p[0],c[1]-p[1])<tol*2){r=c.map(r1);r.hit=true;return r}}
   const L=(dx*d[0]+dy*d[1])/(d[0]&&d[1]?2:1);
   /* 끝점이 다음 45° 선과 나란해지도록 격자 단위로 */
   const s=opt.grid?Math.round(L/G)*G:Math.round(L);return [a[0]+d[0]*s,a[1]+d[1]*s]}
@@ -362,13 +376,18 @@ function snapVert(p,q,i,free){
   if(best){guide=best.g;return best.p.map(r1)}}
  return [gr(p[0]),gr(p[1])]}
 function snapSt(p,free){const h=!free&&hostsOf(p,M,14/view.k)[0];if(!h)return [gr(p[0]),gr(p[1])];
- const a=h.q.pts[h.i],b=h.q.pts[h.j];if(opt.grid){if(Math.abs(a[1]-b[1])<.5&&Math.abs(a[0]-b[0])>20)return [Math.max(Math.min(a[0],b[0]),Math.min(Math.max(a[0],b[0]),Math.round(h.x/5)*5)),r1(h.y)];if(Math.abs(a[0]-b[0])<.5&&Math.abs(a[1]-b[1])>20)return [r1(h.x),Math.max(Math.min(a[1],b[1]),Math.min(Math.max(a[1],b[1]),Math.round(h.y/5)*5))]}
+ if(h.v!=null)return [r1(h.x),r1(h.y)];const a=h.q.pts[h.i],b=h.q.pts[h.j],on=p=>onCurve(h.q,p,h.i,h.j).map(r1);if(opt.grid){if(Math.abs(a[1]-b[1])<.5&&Math.abs(a[0]-b[0])>20)return on([Math.max(Math.min(a[0],b[0]),Math.min(Math.max(a[0],b[0]),Math.round(h.x/5)*5)),h.y]);if(Math.abs(a[0]-b[0])<.5&&Math.abs(a[1]-b[1])>20)return on([h.x,Math.max(Math.min(a[1],b[1]),Math.min(Math.max(a[1],b[1]),Math.round(h.y/5)*5))])}
  return [r1(h.x),r1(h.y)]}
 
 /* 노선을 고치면 그 위의 역과 화살표가 따라온다 */
-function riders(){const r=[],add=(p,set)=>{const h=hostsOf(p,M,2.5);if(h.length)r.push({h:h.map(x=>({id:x.q.id,i:x.i,j:x.j,t:x.t,a:x.q.pts[x.i].slice(),b:x.q.pts[x.j].slice()})),set})};
+function riders(){const r=[],add=(p,set)=>{const h=hostsOf(p,M,2.5).filter((x,i,a)=>a.findIndex(y=>y.q===x.q)==i);if(h.length)r.push({p:p.slice(0,2),h:h.map(x=>({id:x.q.id,i:x.i,j:x.j,t:x.t,v:x.v,u:x.u,o:onPath(x.q,x)})),set})};
  for(const s of M.stations)s.pts.forEach((p,i)=>add(p,(m,q)=>{const o=m.stations.find(x=>x.id==s.id);if(o)o.pts[i]=q}));for(const a of M.arrows)add([a.x,a.y],(m,q)=>{const o=m.arrows.find(x=>x.id==a.id);if(o)[o.x,o.y]=q});return r}
-function ride(R){for(const r of R){let mv=null,stay=false;for(const h of r.h){const q=pathOf(h.id);if(!q)continue;const a=q.pts[h.i],b=q.pts[h.j];if(!a||!b)continue;if(a[0]!=h.a[0]||a[1]!=h.a[1]||b[0]!=h.b[0]||b[1]!=h.b[1])mv??=[r1(a[0]+(b[0]-a[0])*h.t),r1(a[1]+(b[1]-a[1])*h.t)];else stay=true}if(mv&&!stay)r.set(M,mv);else r.set(M,[r1(r.h[0].a[0]+(r.h[0].b[0]-r.h[0].a[0])*r.h[0].t),r1(r.h[0].a[1]+(r.h[0].b[1]-r.h[0].a[1])*r.h[0].t)])}}
+function ride(R){for(const r of R){let mv=null,stay=false;for(const h of r.h){const q=pathOf(h.id),n=q&&onPath(q,h);if(!n)continue;if(Math.hypot(n[0]-h.o[0],n[1]-h.o[1])>.05)mv??=n.map(r1);else stay=true}r.set(M,mv&&!stay?mv:r.p.slice())}}
+/* 꼭짓점을 넣거나 빼도 역이 따라오도록, 기억해 둔 자리의 번호를 새 꼭짓점에 맞춘다 */
+function addVert(q,i,t,R){const n=q.pts.length,a=q.pts[i],b=q.pts[(i+1)%n],up=k=>k>i?k+1:k;q.pts.splice(i+1,0,[r1(a[0]+(b[0]-a[0])*t),r1(a[1]+(b[1]-a[1])*t)]);
+ for(const r of R)for(const h of r.h)if(h.id==q.id){if(h.i==i){if(h.t<=t){h.t=t?h.t/t:0;h.j=i+1}else{h.t=(h.t-t)/(1-t);h.i=i+1;h.j=up(h.j)}}else{h.i=up(h.i);h.j=up(h.j)}if(h.v!=null)h.v=up(h.v)}}
+function cutVert(q,v,R){const n=q.pts.length,a=(v-1+n)%n,b=(v+1)%n,L=(i,j)=>Math.hypot(q.pts[i][0]-q.pts[j][0],q.pts[i][1]-q.pts[j][1]),A=L(a,v),B=L(v,b),end=!q.closed&&(!v||v==n-1),dn=k=>k>v?k-1:k;q.pts.splice(v,1);
+ for(const r of R)r.h=r.h.filter(h=>{if(h.id!=q.id)return true;const on=h.i==v||h.j==v;if(on&&end)return false;if(on){h.t=(h.i==v?A+h.t*B:h.t*A)/(A+B||1);h.i=a;h.j=b;if(h.v==v)h.v=null}h.i=dn(h.i);h.j=dn(h.j);if(h.v!=null)h.v=dn(h.v);return true})}
 function twins(q,pt){const r=[];if(opt.glue)for(const o of M.paths)if(kindOK(q.k)(o))o.pts.forEach((v,i)=>{if(Math.hypot(v[0]-pt[0],v[1]-pt[1])<.6)r.push([o.id,i])});return r}
 
 /* ───── 포인터 ───── */
@@ -409,7 +428,7 @@ svg.addEventListener("pointermove",e=>{
  case"pan":case"tool":if(drag.t=="tool"&&tool=="area"&&!draft?.pts.length||drag.rect){drag.rect=true;const a=[gr(drag.p[0]),gr(drag.p[1])],b=[gr(p[0]),gr(p[1])];ghost=null;draft={k:"area",pts:[a,[b[0],a[1]],b,[a[0],b[1]]],rect:true};over();return}
   if(drag.t=="tool"&&drag.e.pointerType!="mouse"){hover(e);return}
   view.x=drag.v0.x-(e.clientX-drag.c[0])/view.k;view.y=drag.v0.y-(e.clientY-drag.c[1])/view.k;fitted=false;setView();return;
- case"mid":{const q=pathOf(drag.q);q.pts.splice(drag.i+1,0,p);vi=drag.i+1;Object.assign(drag,{t:"vert",i:vi,tw:[],R:[]})}
+ case"mid":{const q=pathOf(drag.q),R=q.k=="line"?riders():[];addVert(q,drag.i,.5,R);vi=drag.i+1;Object.assign(drag,{t:"vert",i:vi,tw:[],R})}
  case"vert":{const q=pathOf(drag.q),n=snapVert(p,q,drag.i,free),v=q.pts[drag.i];v[0]=n[0];v[1]=n[1];if(!e.ctrlKey&&!e.metaKey)setV(drag.tw,n);ride(drag.R);break}
  case"seg":{const q=pathOf(drag.q),n=q.pts.length,{a,b,i,j}=drag,u=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...u)||1,N=[-u[1]/l,u[0]/l];let o=dx*N[0]+dy*N[1];
   /* 가로·세로 구간은 격자에, 대각선은 격자 대각선에 맞춘다 */
@@ -429,12 +448,15 @@ svg.addEventListener("pointermove",e=>{
 function up(e){
  ptr.delete(e.pointerId);if(pinch){if(ptr.size<2)pinch=null;return}
  const d=drag;drag=null;guide=[];if(!d||e.type=="pointercancel"){if(draft?.rect)draft=null;draw();return}
+ {const on=!d.moved&&tool=="sel"&&!e.shiftKey&&d.t!="vert",two=on&&tap&&e.timeStamp-tap.t<400&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<8;tap=on&&!two?{t:e.timeStamp,x:e.clientX,y:e.clientY}:null;if(two)queueMicrotask(()=>dbl(e))}
  if(d.t=="tool"){if(d.rect){const q=draft;draft=null;ghost=null;if(Math.abs(q.pts[0][0]-q.pts[2][0])>4&&Math.abs(q.pts[0][1]-q.pts[2][1])>4){commit();addPath({k:"area",pts:q.pts,closed:true})}else over();return}if(!d.moved||d.e.pointerType!="mouse")use(W(e.clientX,e.clientY),e);return}
  if(d.t=="box"){if(d.b){const b=d.b,In=(x,y)=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h;sel=[];if(!lock.st)M.stations.forEach(s=>s.pts.some(p=>In(...p))&&sel.push({t:"st",id:s.id}));if(!lock.arr)M.arrows.forEach(s=>In(s.x,s.y)&&sel.push({t:"arr",id:s.id}));if(!lock.ico)M.icons.forEach(s=>In(s.x,s.y)&&sel.push({t:"ico",id:s.id}));if(!lock.lab)M.labels.forEach(s=>In(s.x,s.y)&&sel.push({t:"lab",id:s.id}));tab="prop"}all();return}
  if(!d.moved&&d.click&&(d.t=="pan"||d.pick)){select(d.pick,d.add);all();return}
  if(d.moved&&d.pre){all();save()}else draw()}
 svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
-svg.addEventListener("dblclick",e=>{if(tool!="sel"){return}const s=sel[0];if(s?.t=="path"){const q=get(s),h=hostsOf(W(e.clientX,e.clientY),{paths:[q]},14/view.k,()=>true)[0];if(h&&h.t>.02&&h.t<.98){commit();q.pts.splice(h.i+1,0,[r1(h.x),r1(h.y)]);vi=h.i+1;all();save()}}else if(s?.t=="st"||s?.t=="lab"){const i=$("#f-ko");i?.focus();i?.select()}});
+/* 누를 때마다 다시 그려서 브라우저의 dblclick이 오지 않으므로 직접 센다 */
+let tap=null;
+function dbl(e){const s=sel.length==1?sel[0]:null;if(s?.t=="path"){const q=get(s),h=hostsOf(W(e.clientX,e.clientY),{paths:[q]},14/view.k,()=>true)[0];if(h&&h.t>.02&&h.t<.98){commit();const R=q.k=="line"?riders():[];addVert(q,h.i,h.t,R);vi=h.i+1;ride(R);all();save()}}else if(s?.t=="st"||s?.t=="lab"){const i=$("#f-ko");i?.focus();i?.select()}}
 svg.addEventListener("contextmenu",e=>{e.preventDefault();if(draft)finish()});
 
 /* ───── 도구 ───── */
@@ -466,13 +488,13 @@ function use(p,e){
   if(Math.hypot(l[0]-g[0],l[1]-g[1])<.5||Math.hypot(l[0]-p[0],l[1]-p[1])<8/view.k){if(draft.pts.length>1)finish();return}
   draft.pts.push(g);ghost=null;over();acts();return}
  if(tool=="st"){commit();const q=snapSt(p,e.shiftKey),h=hostsOf(q,M,4),n=new Set(h.map(x=>x.q.line)).size,s={id:uid(),pts:[q],mk:n>1?"ring":"dot",ko:"새 역",en:"New station",koSub:"",enSub:"",note:"",size:n>1?28:23,al:"start",dx:0,dy:0};
-  let d="e";if(h[0]){const a=h[0].q.pts[h[0].i],b=h[0].q.pts[h[0].j];if(Math.abs(b[0]-a[0])>Math.abs(b[1]-a[1])*1.5)d="s"}place(s,d);M.stations.push(s);select({t:"st",id:s.id});all();save();if(e.pointerType=="mouse"){$("#f-ko")?.focus();$("#f-ko")?.select()}return}
+  let d="e";if(h[0]&&Math.abs(Math.cos(h[0].ang))>Math.abs(Math.sin(h[0].ang))*1.5)d="s";place(s,d);M.stations.push(s);select({t:"st",id:s.id});all();save();if(e.pointerType=="mouse"){$("#f-ko")?.focus();$("#f-ko")?.select()}return}
  if(tool=="arr"){const a=M.arrows.find(a=>Math.hypot(a.x-p[0],a.y-p[1])<14/view.k+4);if(a){commit();a.rev=!a.rev;select({t:"arr",id:a.id});all();save();return}const q=snapSt(p);if(!hostsOf(q,M,3).length){toast("노선 위를 눌러 주세요");return}commit();const n={id:uid(),x:q[0],y:q[1],rev:false};M.arrows.push(n);select({t:"arr",id:n.id});all();save();return}
  if(tool=="ico"){commit();const n={id:uid(),kind:icoKind,x:Math.round(p[0]),y:Math.round(p[1]),size:44,color:ICO[icoKind]?.[1]||"#FFFFFF"};M.icons.push(n);tool="sel";svg.style.cursor="default";select({t:"ico",id:n.id});all();save();return}
  if(tool=="lab"){commit();const n={id:uid(),ko:"지역 이름",en:"Region",x:Math.round(p[0]),y:Math.round(p[1]),size:23,color:"#8C8C8C",al:"middle",it:true,wt:300};M.labels.push(n);tool="sel";svg.style.cursor="default";select({t:"lab",id:n.id});all();save();$("#f-ko")?.focus();$("#f-ko")?.select()}}
 function newLine(){const n=M.lines.length+1,used=M.lines.map(l=>l.color.toUpperCase()),l={id:uid(),ko:n+"호선",en:"Line "+n,color:PAL.find(c=>!used.includes(c))||PAL[n%PAL.length],w:M.lines[0]?.w||13,leg:true};M.lines.push(l);act=l.id;const g=M.legend,L=legend();if(L&&g.y+L.h>M.h-8)g.y=Math.max(8,Math.round(M.h-8-L.h));return l}
 function del(){if(!sel.length)return;const s=sel[0];
- if(sel.length==1&&s.t=="path"&&vi!=null){const q=get(s);if(q.pts.length>(q.closed?3:2)){commit();const R=q.k=="line"?M.stations.concat():[];q.pts.splice(vi,1);vi=null;reattach(q);all();save();return}}
+ if(sel.length==1&&s.t=="path"&&vi!=null){const q=get(s);if(q.pts.length>(q.closed?3:2)){commit();const R=q.k=="line"?riders():[];cutVert(q,vi,R);vi=null;ride(R);reattach();all();save();return}}
  commit();for(const x of sel){if(x.t=="leg"){M.legend.on=false;continue}M[coll[x.t]]=M[coll[x.t]].filter(o=>o.id!=x.id);if(x.t=="line")M.paths=M.paths.filter(p=>p.line!=x.id)}
  sel=[];vi=null;if(!lineOf(act))act=M.lines[0]?.id;all();save()}
 /* 꼭짓점을 지웠을 때 떨어진 역을 가까운 노선에 다시 붙인다 */
@@ -536,17 +558,17 @@ function panel(){
 function acts(){const a=$("#act");a.hidden=!(draft&&!draft.rect);if(!a.hidden)a.innerHTML=(draft.pts.length>1?`<button data-a="fin">그리기 끝내기</button>`:"<i></i>")+`<button data-a="cancel">취소</button>`;
  const s=$("#strip");s.hidden=tool!="line"&&tool!="ico";if(!kinds().includes(icoKind))icoKind="air";if(tool=="ico")s.innerHTML=kinds().map(k=>`<button data-ico="${k}" aria-pressed="${k==icoKind}">${icoBtn(k)}</button>`).join("")+`<button data-a="logo">+ 로고 올리기</button>`;if(tool=="ico"){const b=s.querySelector("[aria-pressed=true]");if(b)s.scrollLeft=b.offsetLeft-(s.clientWidth-b.offsetWidth)/2}if(tool=="line")s.innerHTML=M.lines.map(l=>`<button data-line="${E(l.id)}" aria-pressed="${l.id==act}"><i style="background:${chipBg(l)}"></i>${E(l.ko)}</button>`).join("")+`<button data-a="newline">+ 새 노선</button>`}
 function all(){draw();panel();acts();$("#mapName").textContent=M.name;btns();$("#hint").textContent=HINT[tool]||"";document.querySelectorAll("[data-tool]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tool==tool))}
-let editing=false;$("#body").addEventListener("focusin",()=>editing=false);
-const begin=()=>{if(!editing){commit();editing=true}};
+let editing=false,editR=[];$("#body").addEventListener("focusin",()=>editing=false);
+const begin=()=>{if(!editing){commit();editing=true;editR=riders()}};
 $("#body").addEventListener("input",e=>{
  const i=e.target,k=i.dataset.f;if(!k)return;const v=i.type=="checkbox"?i.checked:i.type=="number"||i.type=="range"?+i.value:i.value,out=$(`[data-out="${k}"]`);if(out)out.textContent=v;
  if(k=="o-under"){under.o=v;draw();return}if(k.startsWith("o-")){opt[k.slice(2)]=v;return}
  if(i.type=="number"&&(!i.value||!Number.isFinite(v)))return;begin();
  const s=sel[0],o=s?get(s):M;
- if(k=="r"){(vi!=null?[o.pts[vi]]:o.pts).forEach(p=>{if(v)p[2]=v;else p.length=2})}
- else if(k=="vx"||k=="vy"){const R=o.k=="line"?riders():[],q=o.pts[vi],n=[k=="vx"?v:q[0],k=="vy"?v:q[1]];for(const [id,j] of [...twins(o,q),[o.id,vi]]){const w=pathOf(id).pts[j];w[0]=n[0];w[1]=n[1]}ride(R)}
+ if(k=="r"){(vi!=null?[o.pts[vi]]:o.pts).forEach(p=>{if(v)p[2]=v;else p.length=2});ride(editR)}
+ else if(k=="vx"||k=="vy"){const q=o.pts[vi],n=[k=="vx"?v:q[0],k=="vy"?v:q[1]];for(const [id,j] of [...twins(o,q),[o.id,vi]]){const w=pathOf(id).pts[j];w[0]=n[0];w[1]=n[1]}ride(editR)}
  else if(!s&&(k=="w"||k=="h")){if(v<200||v>8000)return;o[k]=v}
- else{if(k=="w"&&v<=0)return;o[k]=v}
+ else{if(k=="w"&&v<=0)return;o[k]=v;if(k=="closed")ride(editR)}
  if(!s&&k=="name")$("#mapName").textContent=v;draw();save()});
 $("#body").addEventListener("change",e=>{const i=e.target;if(["checkbox","range","color","select-one"].includes(i.type))editing=false;if(i.dataset.f=="line"){act=i.value;panel()}});
 const ACT={merge,split,dup,del,newline(){commit();newLine();const a=act;tool="sel";setTool("line");act=a;all();save()},drawline(){act=sel[0].id;setTool("line")},goline(){sel=[{t:"line",id:get(sel[0]).line}];vi=null;all()},fin(){finish()},cancel(){draft=null;ghost=null;all()},
