@@ -64,6 +64,8 @@ export interface Station {
   ic?: string[];
   /** 지나지만 서지 않는 노선 */
   skip?: string[];
+  /** 엇갈려 만나는 노선의 칸 순서를 직접 정했을 때 */
+  ord?: string[];
 }
 
 export interface Arrow {
