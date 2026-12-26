@@ -17,6 +17,7 @@ import {
   updateUndoButtons,
   visible,
 } from "./state";
+import { crossingOf, transferPlan } from "./stations";
 import { scheduleSave } from "./storage";
 import { HINT } from "./tools";
 import { PALETTE, esc, round1 } from "./util";
@@ -48,8 +49,10 @@ const alignField = (v: Align) =>
 
 function propsHtml() {
   if (app.sel.length > 1) {
-    const n = app.sel.filter((s) => s.t == "st").length;
-    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", "환승역으로 묶기", "k")}</div><p class="n">고른 역 ${n}개를 검은 테두리 하나로 묶고, 점마다 노선 색을 넣어요.</p>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+    const S = app.sel.flatMap((s) => (s.t == "st" ? (getItem(s) ?? []) : [])),
+      n = S.length,
+      c = S.filter(crossingOf).length;
+    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", "환승역으로 묶기", "k")}</div><p class="n">고른 역 ${n}개를 환승역 하나로 합쳐요.</p>` : ""}${c ? `<div class="bs">${button("link", `노선이 만나는 역 ${c}개를 각각 환승역으로`)}</div>` : ""}${n ? `<div class="bs">${button("tidy", "겹친 이름 정리")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   }
   const s = app.sel[0];
   if (!s || !getItem(s))
@@ -60,7 +63,7 @@ function propsHtml() {
  <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
   if (s.t == "st") {
     const o = getItem(s)!;
-    return `<h2>역</h2>${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
+    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
  <h3>이름 옆 아이콘</h3><div class="ics">${iconKinds()
    .map(
      (k) =>
@@ -72,7 +75,7 @@ function propsHtml() {
    ["ring", "고리"],
    ["cap", "환승 캡슐"],
  ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">흰 점을 끌어 각 노선 위에 놓으면 노선 색이 자동으로 들어가요.</p>` : ""}
- <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : "<span>●</span>")).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+ <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
   }
   if (s.t == "lab") {
     const o = getItem(s)!;

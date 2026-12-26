@@ -1,12 +1,13 @@
 import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
 import { $ } from "./dom";
-import { duplicate, merge, order, removeSelected, split } from "./edit";
+import { duplicate, order, removeSelected, split } from "./edit";
 import { offsetPts } from "./geometry";
 import { ICONS, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { select } from "./pointer";
 import { closePop, openPop } from "./popup";
 import { app, commit, getItem, lineOf, locked, onlySelected, stepHistory, visible } from "./state";
+import { linkSelected, makeTransfer, merge, tidyName, tidyNames } from "./stations";
 import { scheduleSave } from "./storage";
 import { boxOf, labelText, placeName, stationText } from "./text";
 import { toast } from "./toast";
@@ -26,6 +27,9 @@ function paint(color: string) {
 /* data-a 단추가 하는 일 */
 const ACTIONS: Record<string, () => void> = {
   merge,
+  transfer: makeTransfer,
+  link: linkSelected,
+  tidy: tidyNames,
   split,
   dup: duplicate,
   del: removeSelected,
@@ -226,7 +230,8 @@ document.addEventListener("click", (e) => {
     const s = onlySelected("st");
     if (!s) return;
     commit();
-    placeName(s, b.dataset.place!);
+    if (b.dataset.place == "auto") tidyName(s);
+    else placeName(s, b.dataset.place!);
     refresh();
     scheduleSave();
     return;

@@ -19,6 +19,7 @@ import {
   updateUndoButtons,
   visible,
 } from "./state";
+import { linesAt, snapStop, tidyName } from "./stations";
 import { scheduleSave } from "./storage";
 import { addPath, clickTool, finishDraft, hoverTool } from "./tools";
 import { clone, point, round1, roundVec } from "./util";
@@ -306,10 +307,16 @@ svg.addEventListener("pointermove", (e) => {
       for (const { s, v } of drag.o) {
         const alone = drag.o.length == 1;
         if (s.t == "path" || s.t == "line") continue;
-        if (s.t == "st" && "pts" in v) {
+        if (s.t == "st" && "mk" in v) {
           const t = getItem(s)!;
-          if (alone && v.pts.length == 1) t.pts = [snapStation([v.pts[0][0] + dx, v.pts[0][1] + dy], free)];
-          else t.pts = v.pts.map((q) => [round1(q[0] + toGrid(dx)), round1(q[1] + toGrid(dy))]);
+          if (alone && v.pts.length == 1) {
+            const to: Vec = [v.pts[0][0] + dx, v.pts[0][1] + dy],
+              cap = v.mk == "cap";
+            t.pts = [cap ? snapStation(to, free) : snapStop(to, free)];
+            /* 노선이 만나는 곳으로 끌어오면 환승역이 된다 */
+            const joins = v.mk == "dot" && linesAt([v.pts[0][0], v.pts[0][1]]) < 2;
+            t.mk = joins && !free && linesAt([t.pts[0][0], t.pts[0][1]]) > 1 ? "ring" : v.mk;
+          } else t.pts = v.pts.map((q) => [round1(q[0] + toGrid(dx)), round1(q[1] + toGrid(dy))]);
         } else if ("x" in v) {
           const t = getItem(s) as { x: number; y: number };
           if (s.t == "arr")
@@ -398,6 +405,10 @@ function pointerUp(e: PointerEvent) {
     return;
   }
   if (d.moved && d.pre) {
+    if (d.t == "obj" && d.o.length == 1 && "mk" in d.o[0].v) {
+      const s = onlySelected("st");
+      if (s && s.mk != d.o[0].v.mk) tidyName(s, true);
+    }
     refresh();
     scheduleSave();
   } else draw();

@@ -183,6 +183,38 @@ export function hostsOf(
   return r.sort((a, b) => a.d - b.d);
 }
 
+/* 서로 다른 두 노선이 만나는 곳 가운데 p에서 tol 안에 있는 가장 가까운 곳 */
+export function crossingNear(p: Point | Vec, m: Pick<MetroMap, "paths">, tol: number): Vec | null {
+  const Q = [...new Set(hostsOf(p, m, tol).map((h) => h.q))],
+    near = (q: MapPath, x: Vec) => curveHits(q, x).reduce((a, b) => (b.d < a.d ? b : a)),
+    far = (x: Vec) => Math.hypot(x[0] - p[0], x[1] - p[1]);
+  let best: Vec | null = null;
+  Q.forEach((a, i) =>
+    Q.slice(i + 1).forEach((b) => {
+      if (a.line == b.line) return;
+      /* 가장 가까운 두 점에서 접선끼리 만나는 곳으로 옮겨 가며 좁힌다 */
+      let x: Vec = [p[0], p[1]];
+      for (let n = 0; n < 8; n++) {
+        const A = near(a, x),
+          B = near(b, x);
+        if (Math.abs(Math.sin(A.ang - B.ang)) > 0.05 && Math.hypot(A.x - B.x, A.y - B.y) < 0.05) {
+          const c: Vec = [A.x, A.y];
+          if (far(c) <= tol && (!best || far(c) < far(best))) best = c;
+          return;
+        }
+        const c = intersect(
+          [A.x, A.y],
+          [Math.cos(A.ang), Math.sin(A.ang)],
+          [B.x, B.y],
+          [Math.cos(B.ang), Math.sin(B.ang)],
+        );
+        x = c && far(c) < tol * 3 ? c : [(A.x + B.x) / 2, (A.y + B.y) / 2];
+      }
+    }),
+  );
+  return best;
+}
+
 export function intersect(a: Point | Vec, d: Vec, b: Point | Vec, e: Vec): Vec | null {
   const c = d[0] * e[1] - d[1] * e[0];
   if (Math.abs(c) < 1e-9) return null;

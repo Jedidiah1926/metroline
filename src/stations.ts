@@ -1,0 +1,215 @@
+import type { Box, MapPath, Point, Station, Vec } from "./types";
+import { crossingNear, hostsOf } from "./geometry";
+import { refresh } from "./panel";
+import { snapStation } from "./snap";
+import { app, commit, lineOf, onlySelected } from "./state";
+import { scheduleSave } from "./storage";
+import { boxOf, labelText, markerBox, placeName, stationBox } from "./text";
+import { toast } from "./toast";
+import { round1, roundVec } from "./util";
+
+export const NEW_NAME = "새 역";
+
+/* 역 하나로 환승을 만들 때 살피는 거리 */
+const REACH = 45;
+/* 이보다 가까운 역은 같은 환승역으로 본다 */
+const SAME = 25;
+
+const gap = (a: Point | Vec, b: Point | Vec) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** 그 자리를 지나는 서로 다른 노선 수. */
+export const linesAt = (p: Vec) => new Set(hostsOf(p, app.map, 4).map((h) => h.q.line)).size;
+
+/** 역을 놓을 자리. 노선이 만나는 곳이 가까우면 그곳에 붙는다. */
+export function snapStop(p: Vec, free?: boolean): Vec {
+  const c = free ? null : crossingNear(p, app.map, Math.max(9 / app.view.k, 12));
+  return c ? roundVec(c) : snapStation(p, free);
+}
+
+/* ---- 이름 자리 ---- */
+
+/** 이름이 노선이나 다른 글자를 얼마나 가리는지. 0이면 겹치지 않는다. */
+function clutter(s: Station, others: Box[]) {
+  const b = stationBox(s);
+  if (!b) return 0;
+  const nx = Math.max(2, Math.ceil(b.w / 8)),
+    ny = Math.max(2, Math.ceil(b.h / 8));
+  let n = 0;
+  for (let i = 0; i <= nx; i++)
+    for (let j = 0; j <= ny; j++) {
+      const p: Vec = [b.x + (b.w * i) / nx, b.y + (b.h * j) / ny];
+      if (
+        p[0] < 0 ||
+        p[1] < 0 ||
+        p[0] > app.map.w ||
+        p[1] > app.map.h ||
+        others.some((o) => p[0] > o.x && p[0] < o.x + o.w && p[1] > o.y && p[1] < o.y + o.h) ||
+        hostsOf(p, app.map, 40).some((h) => h.d < (lineOf(h.q.line)?.w ?? 13) / 2)
+      )
+        n++;
+    }
+  return n / (nx + 1) / (ny + 1);
+}
+
+const markBox = (s: Station): Box => {
+  const m = markerBox(s);
+  return { x: m.l, y: m.t, w: m.r - m.l, h: m.b - m.t };
+};
+
+/** 이름을 가장 덜 겹치는 쪽에 놓는다. keep이면 지금 자리가 괜찮을 때 그대로 둔다. */
+export function tidyName(s: Station, keep?: boolean) {
+  const boxes = [
+    markBox(s),
+    ...app.map.stations.flatMap((o) =>
+      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), stationBox(o) ?? []].flat(),
+    ),
+    ...app.map.labels.flatMap((l) => boxOf(labelText(l)) ?? []),
+  ];
+  if (keep && !clutter(s, boxes)) return false;
+  const h = hostsOf(s.pts[0], app.map, 4)[0],
+    flat = h && Math.abs(Math.cos(h.ang)) > Math.abs(Math.sin(h.ang)) * 1.5,
+    order =
+      linesAt([s.pts[0][0], s.pts[0][1]]) > 1
+        ? ["se", "ne", "sw", "nw", "e", "s", "w", "n"]
+        : flat
+          ? ["s", "n", "se", "ne", "sw", "nw", "e", "w"]
+          : ["e", "w", "se", "ne", "sw", "nw", "s", "n"];
+  let best = order[0],
+    least = Infinity;
+  for (const d of order) {
+    placeName(s, d);
+    const c = clutter(s, boxes);
+    if (c < least - 0.001) {
+      least = c;
+      best = d;
+    }
+    if (!c) break;
+  }
+  placeName(s, best);
+  return true;
+}
+
+/** 고른 역들 가운데 이름이 겹친 것만 다시 놓는다. */
+export function tidyNames() {
+  const S = app.sel.flatMap((x) => (x.t == "st" ? app.map.stations.filter((s) => s.id == x.id) : []));
+  if (!S.length) return;
+  commit();
+  const n = S.filter((s) => tidyName(s, S.length > 1)).length;
+  refresh();
+  scheduleSave();
+  if (S.length > 1) toast(n ? `이름 ${n}개를 옮겼어요` : "겹친 이름이 없어요");
+}
+
+/* ---- 환승역 ---- */
+
+/** 노선이 만나는 곳에 있거나 바로 옆에 있는 보통 역의 새 자리. 아니면 null. */
+export function crossingOf(s: Station): Vec | null {
+  if (s.mk != "dot" || s.pts.length > 1) return null;
+  const p: Vec = [s.pts[0][0], s.pts[0][1]],
+    c = crossingNear(p, app.map, 14);
+  return c ? roundVec(c) : linesAt(p) > 1 ? p : null;
+}
+
+/* 이름 자리는 그대로 두고 역만 옮긴다 */
+function moveTo(s: Station, pts: Vec[]) {
+  s.dx = round1(s.dx + s.pts[0][0] - pts[0][0]);
+  s.dy = round1(s.dy + s.pts[0][1] - pts[0][1]);
+  s.pts = pts;
+}
+
+/** 노선이 만나는 곳의 보통 역을 환승역으로 바꾸고 바꾼 수를 돌려준다. */
+export function linkCrossings(S: Station[]) {
+  let n = 0;
+  for (const s of S) {
+    const c = crossingOf(s);
+    if (!c) continue;
+    moveTo(s, [c]);
+    s.mk = "ring";
+    tidyName(s, true);
+    n++;
+  }
+  return n;
+}
+
+/** 새로 그린 노선이 지나는 역들을 환승역으로 바꾼다. was는 그리기 전부터 노선이 만나던 역들. */
+export function linkPath(q: MapPath, was: Station[]) {
+  const n = linkCrossings(
+    app.map.stations.filter((s) => !was.includes(s) && hostsOf(s.pts[0], { paths: [q] }, 14).length),
+  );
+  if (n) toast(`노선이 만나는 역 ${n}개를 환승역으로 바꿨어요`);
+}
+
+/** 고른 역들 가운데 노선이 만나는 곳의 역을 한꺼번에 환승역으로. */
+export function linkSelected() {
+  commit();
+  const n = linkCrossings(
+    app.sel.flatMap((x) => (x.t == "st" ? app.map.stations.filter((s) => s.id == x.id) : [])),
+  );
+  refresh();
+  scheduleSave();
+  toast(`${n}개를 환승역으로 바꿨어요`);
+}
+
+/** 이 역으로 만들 수 있는 환승역의 모양. 가까이에 다른 노선이 없으면 null. */
+export function transferPlan(s: Station): { mk: "ring" | "cap"; pts: Vec[] } | null {
+  if (s.pts.length > 1 || s.mk == "cap") return null;
+  const p: Vec = [s.pts[0][0], s.pts[0][1]];
+  if (linesAt(p) > 1) return s.mk == "ring" ? null : { mk: "ring", pts: [p] };
+  const c = crossingNear(p, app.map, REACH);
+  if (c) return { mk: "ring", pts: [roundVec(c)] };
+  const near = new Map<string | undefined, Vec>();
+  for (const h of hostsOf(p, app.map, REACH))
+    if (!near.has(h.q.line)) near.set(h.q.line, [round1(h.x), round1(h.y)]);
+  return near.size > 1 ? { mk: "cap", pts: sortPts([...near.values()]) } : null;
+}
+
+const sortPts = (P: Vec[]) => P.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+
+/* rest를 s에 합친다. 이름은 새로 지은 것을 남긴다 */
+function absorb(s: Station, rest: Station[]) {
+  const named = s.ko == NEW_NAME && rest.find((o) => o.ko && o.ko != NEW_NAME);
+  if (named) for (const k of ["ko", "en", "koSub", "enSub", "note"] as const) s[k] = named[k];
+  s.ic = [...new Set([s, ...rest].flatMap((o) => o.ic || []))];
+  app.map.stations = app.map.stations.filter((o) => !rest.includes(o));
+}
+
+/** 역 하나를 가까운 노선과 이어 환승역으로 만든다. 그 자리에 있던 다른 역은 합친다. */
+export function makeTransfer() {
+  const s = onlySelected("st"),
+    plan = s && transferPlan(s);
+  if (!s || !plan) return;
+  commit();
+  const rest = app.map.stations.filter(
+    (o) => o !== s && o.pts.some((p) => plan.pts.some((q) => gap(p, q) < SAME)),
+  );
+  absorb(s, rest);
+  moveTo(s, plan.pts);
+  s.mk = plan.mk;
+  if (plan.mk == "cap") s.bold = true;
+  tidyName(s, true);
+  refresh();
+  scheduleSave();
+  toast(rest.length ? `옆 역 ${rest.length}개와 묶어 환승역으로 만들었어요` : "환승역으로 만들었어요");
+}
+
+/** 고른 역 여러 개를 환승역 하나로 묶는다. */
+export function merge() {
+  const S = app.sel.flatMap((x) => (x.t == "st" ? app.map.stations.filter((s) => s.id == x.id) : []));
+  if (S.length < 2) return;
+  commit();
+  const a = S[0],
+    all = S.flatMap((s) => s.pts.map((p): Vec => [p[0], p[1]])),
+    pts = sortPts(all.filter((p, i) => all.findIndex((q) => gap(p, q) < 1) == i)),
+    /* 모두 한 교차점 둘레에 모여 있으면 캡슐 대신 고리 하나로 */
+    c = crossingNear(pts[0], app.map, SAME),
+    ring = c && pts.every((p) => gap(p, c) < SAME);
+  absorb(a, S.slice(1));
+  moveTo(a, ring ? [roundVec(c)] : pts);
+  a.mk = ring || (pts.length == 1 && linesAt(pts[0]) > 1) ? "ring" : "cap";
+  a.bold = true;
+  tidyName(a, true);
+  app.sel = [{ t: "st", id: a.id }];
+  refresh();
+  scheduleSave();
+  toast("환승역으로 묶었어요");
+}
