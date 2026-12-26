@@ -1,5 +1,6 @@
-import type { Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
+import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
 import { $, svg } from "./dom";
+import { lineAt, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
@@ -94,6 +95,7 @@ svg.addEventListener("pointerdown", (e) => {
     app.drag = {
       ...D,
       t: "vert",
+      g: shiftOf(q, i),
       pre,
       q: q.id,
       i,
@@ -105,7 +107,8 @@ svg.addEventListener("pointerdown", (e) => {
     return;
   }
   if (m && only) {
-    app.drag = { ...D, t: "mid", pre, q: only.id, i: +m.dataset.mid! };
+    const i = +m.dataset.mid!;
+    app.drag = { ...D, t: "mid", pre, g: shiftOf(only, i, (i + 1) % only.pts.length), q: only.id, i };
     return;
   }
   if (d) {
@@ -132,7 +135,7 @@ svg.addEventListener("pointerdown", (e) => {
       return;
     }
     const q = pathOf(s.id)!,
-      k = hostsOf(p, { paths: [q] }, 14 / app.view.k, () => true)[0];
+      k = hostsOf(p, { paths: [shownPath(q)] }, 14 / app.view.k, () => true)[0];
     if (!k) {
       app.drag = {
         ...D,
@@ -169,7 +172,14 @@ svg.addEventListener("pointerdown", (e) => {
   if (!isSel(s.t, s.id)) select(s);
   else app.tab = "prop";
   const txt = h.dataset.txt && app.sel.length == 1;
-  app.drag = { ...D, t: txt ? "txt" : "obj", pre, ...group() };
+  app.drag = {
+    ...D,
+    t: txt ? "txt" : "obj",
+    pre,
+    ...group(),
+    /* 여럿 가운데 하나를 끌지 않고 누르기만 하면 그것만 고른다 */
+    ...(app.sel.length > 1 ? { click: true, pick: s } : {}),
+  };
   draw();
   drawPanel();
 });
@@ -241,7 +251,7 @@ svg.addEventListener("pointermove", (e) => {
       return;
     case "vert": {
       const q = pathOf(drag.q)!,
-        n = snapVertex(p, q, drag.i, free),
+        n = snapVertex([p[0] - drag.g[0], p[1] - drag.g[1]], q, drag.i, free),
         v = q.pts[drag.i];
       v[0] = n[0];
       v[1] = n[1];
@@ -313,13 +323,15 @@ svg.addEventListener("pointermove", (e) => {
             t.pts = [snapStop([v.pts[0][0] + dx, v.pts[0][1] + dy], free)];
             /* 노선이 만나는 곳으로 끌어오면 환승역이 된다 */
             const joins = v.mk == "dot" && linesAt([v.pts[0][0], v.pts[0][1]]) < 2;
-            t.mk = joins && !free && linesAt([t.pts[0][0], t.pts[0][1]]) > 1 ? "ring" : v.mk;
+            t.mk = joins && !free && linesAt([t.pts[0][0], t.pts[0][1]]) > 1 ? "cap" : v.mk;
           } else t.pts = v.pts.map((q) => [round1(q[0] + toGrid(dx)), round1(q[1] + toGrid(dy))]);
         } else if ("x" in v) {
           const t = getItem(s) as { x: number; y: number };
-          if (s.t == "arr")
+          if (s.t == "arr") {
             [t.x, t.y] = alone ? snapStation([v.x + dx, v.y + dy]) : [v.x + toGrid(dx), v.y + toGrid(dy)];
-          else {
+            /* 나란한 노선 사이에서는 가리킨 노선으로 옮겨 붙는다 */
+            if (alone) (t as Arrow).line = lineAt(p, 14 / app.view.k) ?? (v as Arrow).line;
+          } else {
             t.x = Math.round(v.x + dx);
             t.y = Math.round(v.y + dy);
           }
@@ -423,7 +435,7 @@ function doubleTap(e: PointerEvent) {
   const s = app.sel.length == 1 ? app.sel[0] : null;
   if (s?.t == "path") {
     const q = getItem(s)!,
-      h = hostsOf(toMap(e.clientX, e.clientY), { paths: [q] }, 14 / app.view.k, () => true)[0];
+      h = hostsOf(toMap(e.clientX, e.clientY), { paths: [shownPath(q)] }, 14 / app.view.k, () => true)[0];
     if (h && h.t > 0.02 && h.t < 0.98) {
       commit();
       const R = q.k == "line" ? riders() : [];

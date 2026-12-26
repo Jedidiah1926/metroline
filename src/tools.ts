@@ -13,6 +13,7 @@ import type {
   Vec,
 } from "./types";
 import { $, svg } from "./dom";
+import { arrowSpot, lineAt } from "./bundle";
 import { hostsOf, insidePolygon } from "./geometry";
 import { ICONS, isBuiltin } from "./icons";
 import { drawToolStrip, refresh } from "./panel";
@@ -146,6 +147,14 @@ export function addPath(o: Pick<MapPath, "k" | "line" | "pts" | "closed">) {
   return p;
 }
 
+/** p와 같은 길을 달리는 노선을 더한다. id가 "+"이면 새 노선을 만든다. */
+export function addAlong(p: MapPath, id: string) {
+  commit();
+  const line = id == "+" ? newLine().id : id;
+  addPath({ k: "line", line, pts: clone(p.pts), closed: p.closed });
+  toast("나란히 그렸어요. 필요 없는 끝 꼭짓점은 지우면 돼요");
+}
+
 export const waterCol = () =>
   app.map.paths.find((p) => p.k == "river")?.color ||
   (app.map.bg.toUpperCase() == "#FFFFFF" ? "#CFE8F6" : app.map.bg);
@@ -222,7 +231,9 @@ export function clickTool(p: Vec, e: PointerEvent) {
       if (app.draft.pts.length > 1) finishDraft();
       return;
     }
-    app.draft.pts.push(g);
+    if (g.via && !app.draft.pts.some((v) => v[2]))
+      toast("노선을 따라 그렸어요. 곧게 이으려면 Shift를 누른 채 누르세요");
+    app.draft.pts.push(...(g.via || []), g);
     app.ghost = null;
     drawOverlay();
     drawToolStrip();
@@ -244,7 +255,7 @@ export function clickTool(p: Vec, e: PointerEvent) {
       s: Station = {
         id: uid(),
         pts: [q],
-        mk: n > 1 ? "ring" : "dot",
+        mk: n > 1 ? "cap" : "dot",
         ko: NEW_NAME,
         en: "New station",
         koSub: "",
@@ -267,7 +278,10 @@ export function clickTool(p: Vec, e: PointerEvent) {
     return;
   }
   if (app.tool == "arr") {
-    const a = app.map.arrows.find((a) => Math.hypot(a.x - p[0], a.y - p[1]) < 14 / app.view.k + 4);
+    const a = app.map.arrows.find((a) => {
+      const s = arrowSpot(a) || a;
+      return Math.hypot(s.x - p[0], s.y - p[1]) < 14 / app.view.k + 4;
+    });
     if (a) {
       commit();
       a.rev = !a.rev;
@@ -282,7 +296,7 @@ export function clickTool(p: Vec, e: PointerEvent) {
       return;
     }
     commit();
-    const n: Arrow = { id: uid(), x: q[0], y: q[1], rev: false };
+    const n: Arrow = { id: uid(), x: q[0], y: q[1], rev: false, line: lineAt(p, 14 / app.view.k) };
     app.map.arrows.push(n);
     select({ t: "arr", id: n.id });
     refresh();

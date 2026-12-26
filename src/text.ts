@@ -1,7 +1,6 @@
-import type { Box, Icon, Label, Station, TextRun, Vec } from "./types";
-import { hostsOf } from "./geometry";
+import type { Box, Icon, Label, Station, TextRun } from "./types";
+import { markerPts } from "./bundle";
 import { iconRatio } from "./icons";
-import { app } from "./state";
 import { FONT } from "./util";
 
 const measure = document.createElement("canvas").getContext("2d")!;
@@ -101,26 +100,6 @@ export const iconBox = (i: Icon): Box => {
   const w = i.size * iconRatio(i.kind);
   return { x: i.x - w / 2, y: i.y - i.size / 2, w, h: i.size };
 };
-
-/** 캡슐 안의 점과 그 색. 점 하나가 여러 노선 위에 있으면 노선마다 하나씩 나란히 놓는다. */
-export function capDots(s: Station): { p: Vec; c: string[] }[] {
-  const on = s.pts.map((p) => {
-      const ids = new Set(hostsOf(p, app.map, 4).map((h) => h.q.line));
-      return app.map.lines.filter((l) => ids.has(l.id));
-    }),
-    dots = s.pts.map((p, i) => {
-      /* 옆 점이 이미 보여 주는 노선은 뺀다 */
-      const rest = on[i].filter((l) => !on.some((o, j) => j != i && o.length == 1 && o[0] == l));
-      return { p: [p[0], p[1]] as Vec, c: (rest.length ? rest : on[i]).map((l) => l.color) };
-    });
-  const [{ p, c }] = dots;
-  if (dots.length > 1 || c.length < 2) return dots;
-  return c.map((k, i) => ({ p: [p[0] + (i - (c.length - 1) / 2) * 20, p[1]], c: [k] }));
-}
-
-/** 역 표시를 이루는 점들. */
-export const markerPts = (s: Station): Vec[] =>
-  s.mk == "cap" ? capDots(s).map((d) => d.p) : s.pts.map((p) => [p[0], p[1]]);
 
 export function markerBox(s: Station) {
   const P = markerPts(s),
