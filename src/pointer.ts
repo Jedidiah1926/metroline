@@ -1,4 +1,4 @@
-import type { Grabbed, ItemKind, Point, Selection, Station, Vec, VertexRef } from "./types";
+import type { Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
 import { $, svg } from "./dom";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
@@ -17,6 +17,7 @@ import {
   pathOf,
   snapshot,
   updateUndoButtons,
+  visible,
 } from "./state";
 import { scheduleSave } from "./storage";
 import { addPath, clickTool, finishDraft, hoverTool } from "./tools";
@@ -111,7 +112,7 @@ svg.addEventListener("pointerdown", (e) => {
     return;
   }
   if (!h) {
-    app.drag = { ...D, t: e.shiftKey ? "box" : "pan", click: true };
+    app.drag = { ...D, t: "box", click: true, add: e.shiftKey };
     return;
   }
   const s = { t: h.dataset.t as ItemKind, id: h.dataset.id! } as Selection,
@@ -126,7 +127,7 @@ svg.addEventListener("pointerdown", (e) => {
     }
     const was = isSel("path", s.id) && app.sel.length == 1;
     if (!was || e.shiftKey) {
-      app.drag = { ...D, t: "pan", click: true, pick: s, add: e.shiftKey };
+      app.drag = { ...D, t: "box", click: true, pick: s, add: e.shiftKey };
       return;
     }
     const q = pathOf(s.id)!,
@@ -367,25 +368,32 @@ function pointerUp(e: PointerEvent) {
     if (!d.moved || d.e.pointerType != "mouse") clickTool(toMap(e.clientX, e.clientY), e);
     return;
   }
+  if (!d.moved && d.click && (d.t == "box" || d.pick)) {
+    /* Shift를 누른 채 빈 곳을 누르면 고른 것을 그대로 둔다 */
+    if (d.pick || !d.add) select(d.pick, d.add);
+    refresh();
+    return;
+  }
   if (d.t == "box") {
     if (d.b) {
       const b = d.b,
         In = (x: number, y: number) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
-      app.sel = [];
-      if (!locked.st)
-        app.map.stations.forEach(
-          (s) => s.pts.some((p) => In(p[0], p[1])) && app.sel.push({ t: "st", id: s.id }),
-        );
-      if (!locked.arr) app.map.arrows.forEach((s) => In(s.x, s.y) && app.sel.push({ t: "arr", id: s.id }));
-      if (!locked.ico) app.map.icons.forEach((s) => In(s.x, s.y) && app.sel.push({ t: "ico", id: s.id }));
-      if (!locked.lab) app.map.labels.forEach((s) => In(s.x, s.y) && app.sel.push({ t: "lab", id: s.id }));
+      const ok = (k: Layer) => visible[k] !== false && !locked[k],
+        pick = (t: "st" | "arr" | "ico" | "lab" | "path", id: string) => {
+          if (!isSel(t, id)) app.sel.push({ t, id });
+        };
+      app.sel = d.add ? app.sel.filter((x) => x.t != "line") : [];
+      app.vertex = null;
+      if (ok("st")) for (const s of app.map.stations) if (s.pts.some((p) => In(p[0], p[1]))) pick("st", s.id);
+      if (ok("arr")) for (const s of app.map.arrows) if (In(s.x, s.y)) pick("arr", s.id);
+      if (ok("ico")) for (const s of app.map.icons) if (In(s.x, s.y)) pick("ico", s.id);
+      if (ok("lab")) for (const s of app.map.labels) if (In(s.x, s.y)) pick("lab", s.id);
+      /* 선은 통째로 들어왔을 때만, 땅은 배경이라 고르지 않는다 */
+      for (const q of app.map.paths)
+        if (q.k != "area" && ok(q.k == "river" ? "geo" : q.k) && q.pts.every((p) => In(p[0], p[1])))
+          pick("path", q.id);
       app.tab = "prop";
     }
-    refresh();
-    return;
-  }
-  if (!d.moved && d.click && (d.t == "pan" || d.pick)) {
-    select(d.pick, d.add);
     refresh();
     return;
   }

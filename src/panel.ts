@@ -57,7 +57,7 @@ function propsHtml() {
  <h3>그리기</h3>${checkField("o-octo", "45° 각도에 맞추기", options.octo)}${checkField("o-grid", "10px 격자에 맞추기", options.grid)}${checkField("o-glue", "맞닿은 꼭짓점 함께 옮기기", options.glue)}
  <h3>내 로고</h3><p class="n">고속열차나 회사 로고를 올려 아이콘처럼 쓸 수 있어요. 배경이 투명한 PNG나 SVG가 가장 깔끔해요.</p>${app.map.logos.map((l) => `<div class="row"><button class="m" data-uselogo="${l.id}" title="지도에 놓기">${iconLabel(l.id)}</button><button class="b d" data-rmlogo="${l.id}" aria-label="${esc(l.name)} 로고 삭제">삭제</button></div>`).join("")}<div class="bs">${button("logo", "로고 이미지 올리기")}</div>
  <h3>밑그림</h3><p class="n">사진이나 스케치를 깔고 따라 그릴 수 있어요. 저장하거나 내보낼 때는 빠져요.</p>${app.underlay ? rangeField("o-under", "진하기", app.underlay.o, 0.05, 1, 0.05) : ""}<div class="bs">${button("img", app.underlay ? "이미지 바꾸기" : "이미지 깔기")}${app.underlay ? button("noimg", "빼기") : ""}</div>
- <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 화면 이동, 고른 노선은 구간이 평행 이동</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>여러 개 고르기, 빈 곳에서 끌면 범위 선택</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
+ <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
   if (s.t == "st") {
     const o = getItem(s)!;
     return `<h2>역</h2>${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
