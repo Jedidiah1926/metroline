@@ -65,6 +65,7 @@ label.c{display:flex;align-items:center;gap:9px;min-height:34px;cursor:pointer}l
 .seg{display:flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden;margin:4px 0 10px}
 .seg button{flex:1;min-height:36px;font-size:13px}.seg button+button{border-left:1px solid var(--rule)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#strip .el{max-width:120px}
 .ics{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 10px}.ics button{display:flex;align-items:center;gap:8px;text-align:left;font-size:13px}.ics button[aria-pressed=true]{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel);background:var(--soft)}
 .dir{display:grid;grid-template-columns:repeat(3,38px);gap:3px;margin:4px 0 10px}
 .dir button{height:34px;border:1px solid var(--rule);border-radius:5px}.dir button:hover{background:var(--soft)}.dir span{display:grid;place-items:center}
@@ -105,7 +106,7 @@ label.f input:not([type=range]):not([type=color]),label.f select{font-size:16px;
 <aside><div id="tabs" role="tablist"><button role="tab" data-tab="prop">속성</button><button role="tab" data-tab="line">노선</button><button role="tab" data-tab="layer">레이어</button></div><div id="body"></div></aside>
 </div>
 <div id="pop" class="pop" hidden></div><div id="toast" role="status"></div>
-<input type="file" id="fJson" accept=".json,application/json" hidden><input type="file" id="fImg" accept="image/*" hidden>
+<input type="file" id="fJson" accept=".json,application/json" hidden><input type="file" id="fImg" accept="image/*" hidden><input type="file" id="fLogo" accept="image/*" hidden>
 <script>
 {
 const $=s=>document.querySelector(s), uid=()=>Math.random().toString(36).slice(2,9);
@@ -120,8 +121,21 @@ const ICO={
  port:["항구","#0E7C86",c=>`<path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 7.4V21M8 11h8M3.6 13.6C4 18 7.5 20.6 12 21c4.5-.4 8-3 8.4-7.4"/><circle cx="12" cy="5" r="2.4" fill="none" stroke="#fff" stroke-width="2.2"/>`],
  hsr:["고속열차","#C2187A",c=>`<path fill="#fff" d="M1.5 6.5H11c5 0 9 3.5 11.2 7.6.6 1.3-.1 2.4-1.5 2.4H1.5z"/><path fill="${c}" d="M13 8.9c2.3.4 4.2 1.6 5.5 3.1H13zM8 8.9h2.8V12H8zM3.2 8.9H6V12H3.2z"/><path stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="M2.5 20h19"/>`],
  rail:["일반철도","#3A3F45",c=>`<path stroke="#fff" stroke-width="2.2" stroke-linecap="round" d="M8 17l-2.5 4M16 17l2.5 4M7 19.2h10"/><rect x="5" y="2.5" width="14" height="14.5" rx="3" fill="#fff"/><path fill="${c}" d="M7.5 5.5h9V10h-9z"/><circle cx="8.7" cy="13.5" r="1.3" fill="${c}"/><circle cx="15.3" cy="13.5" r="1.3" fill="${c}"/>`]};
-const icoSvg=(k,x,y,z,c=ICO[k][1])=>`<g transform="translate(${Math.round((x-z/2)*10)/10} ${Math.round((y-z/2)*10)/10}) scale(${Math.round(z/32*1000)/1000})"><rect width="32" height="32" rx="7" fill="${c}"/><g transform="translate(4 4)">${ICO[k][2](c)}</g></g>`;
-const icoBtn=k=>`<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${icoSvg(k,12,12,24)}</svg>${ICO[k][0]}`;
+/* 직접 올린 로고: 지도(M.logos)에 한 번만 담고, 아이콘은 "u-…" id로 가리킨다 */
+const logoOf=k=>M.logos.find(l=>l.id===k),kinds=()=>[...Object.keys(ICO),...M.logos.map(l=>l.id)],icoAr=k=>logoOf(k)?.ar||1;
+const LOGO_SRC=/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/;
+let logoSink=null;/* PNG로 내보낼 때는 그림 속 그림이 빠지지 않도록 로고를 캔버스에 따로 그린다 */
+function icoSvg(k,x,y,z,c){const f=v=>Math.round(v*10)/10,L=logoOf(k);
+ if(L){const w=z*L.ar,b={x:f(x-w/2),y:f(y-z/2),w:f(w),h:f(z)};if(logoSink){logoSink.push({src:L.src,...b});return ""}return `<image x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" preserveAspectRatio="none" xlink:href="${L.src}"/>`}
+ if(!ICO[k])return "";c??=ICO[k][1];
+ return `<g transform="translate(${f(x-z/2)} ${f(y-z/2)}) scale(${Math.round(z/32*1000)/1000})"><rect width="32" height="32" rx="7" fill="${c}"/><g transform="translate(4 4)">${ICO[k][2](c)}</g></g>`}
+const icoBtn=k=>{const L=logoOf(k);return L?`<img src="${L.src}" alt="" style="height:24px;max-width:64px;object-fit:contain;flex:none"><span class="el">${E(L.name)}</span>`:`<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${icoSvg(k,12,12,24)}</svg>${ICO[k][0]}`};
+/* 로고는 작게 줄여 담아 저장 공간을 아낀다 */
+async function readLogo(f){const u=URL.createObjectURL(f);try{const i=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+  const w=i.naturalWidth||320,h=i.naturalHeight||320,vec=/svg/.test(f.type);let m=vec?320:Math.min(320,Math.max(w,h)),src;
+  for(;;m*=.75){const k=m/Math.max(w,h),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(i,0,0,c.width,c.height);
+   src=c.toDataURL("image/png");if(src.length>120000){const q=c.toDataURL("image/webp",.9);if(q.length<src.length)src=q}if(src.length<=120000||m<64)break}
+  return {id:"u-"+uid(),name:f.name.replace(/\.[^.]*$/,"").slice(0,40)||"로고",src,ar:Math.min(8,Math.max(.125,Math.round(w/h*1000)/1000))}}finally{URL.revokeObjectURL(u)}}
 /* 실선, 점선, 철도 무늬(테두리 안에 흰 토막) */
 const STY=[["solid","실선"],["dash","점선"],["rail","철도 무늬"]];
 function lineSvg(d,c,w,sty){const a=`d="${d}" fill="none" stroke-linejoin="round"`;
@@ -156,7 +170,7 @@ function vice(){
  S("에어포트 빌리지","Vice City Airport Village",777,1285,777,1249,"middle",23),S("에어포트 터미널","Vice City Airport Terminal",935,1446,923,1444,"end",23),S("마나티스경기장","Manatees Stadium",1090,1061,1100,1032,"start",23),
  S("커트하우스","Courthouse",1265,1132,1265,1097,"middle",23),S("크로스타운","Crosstown",1355,1003,1372,999,"start",23),S("아트센터","Vice City Arts Center",1355,1064,1372,1060,"start",23),S("다운타운 노스","Downtown North",1355,1286,1372,1281,"start",23),
  S("다운타운","Downtown",1130,1333,1150,1329,"start",23),S("테퀘스타 노스","Tequesta North",1123,1462,1131,1488,"start",23),S("테퀘스타","Tequesta",1071,1514,1076,1540,"start",23),S("피콕베이","Peacock Bay",1017,1568,1017,1599,"middle",23),S("쇼어라인 파크","Shoreline Park",1496,1516,1515,1511,"start",23)],
- arrows:[[1333,1113],[1260,1174],[1307,1221],[1355,1148,1],[1355,1210,1],[1355,1497],[1423,1579],[1496,1492],[876,1285],[777,1368]].map(([x,y,r])=>({id:uid(),x,y,rev:!!r})),icons:[],
+ arrows:[[1333,1113],[1260,1174],[1307,1221],[1355,1148,1],[1355,1210,1],[1355,1497],[1423,1579],[1496,1492],[876,1285],[777,1368]].map(([x,y,r])=>({id:uid(),x,y,rev:!!r})),logos:[],icons:[],
  labels:[T("루먹스 카운티","Lummox County",1110,251),T("레너드 카운티","Leonard County",1463,683),T("켈리 카운티","Kelly County",449,1031),T("마리아나 카운티","Mariana County",586,1455),T("바이스데일 카운티","Vice-Dale County",1031,1737),T("리오나이다 호수","Lake Leonida",958,612,"#62A5C6"),T("벅스킨 습지","Buckskin Swamp",679,1065,"#62A5C6")],
  legend:{on:true,x:1350,y:1637,w:445,s:1}};
 }
@@ -165,7 +179,7 @@ function haekyeong(){
  const W=[["w1",452,233],["w2",335,233],["w3",330,402],["w4",510,402],["w5",392,390],["w6",450,448]], L=(name,color,s,flips)=>({name,color,stops:s.split(" "),flips:flips||{}});
  return fromV1({name:"해경특별시 지하철",stations:S.map(([n,x,y,lp])=>({id:n,name:n,x,y,lp})).concat(W.map(([id,x,y])=>({id,x,y,wp:true}))),settings:{octo:true},lines:[L("1호선","#E4572E","서포항 갈매 새터 연화문 중앙역 시청 청운 동문시장 버들내 신평 동해경"),L("2호선","#D4A017","느티골 연화문 시청 금화 솔마루 해경대학교 은빛나루 월산 남문 노을언덕",{"금화|솔마루":true}),L("3호선","#2E8B47","가람산 소래울 솔마루 청운 한빛광장 w5 w6 남문 강마을 다솜 남해경"),L("4호선","#2BB3A3","상류 물푸레 은빛나루 w1 w2 중앙역 w3 w4 버들내 하구 갈대섬"),L("5호선","#C2187A","동해경 새솔 미리내 한울테크노밸리 아라"),L("공항철도","#2E55B8","중앙역 연화문 서포항 바다숲 해경국제공항")]});
 }
-function blank(){return {v:2,name:"새 노선도",w:1600,h:1200,bg:"#FFFFFF",lines:[{id:uid(),ko:"1호선",en:"Line 1",color:PAL[0],w:13,leg:true}],paths:[],stations:[],arrows:[],icons:[],labels:[],legend:{on:true,x:40,y:40,w:320,s:.7}}}
+function blank(){return {v:2,name:"새 노선도",w:1600,h:1200,bg:"#FFFFFF",lines:[{id:uid(),ko:"1호선",en:"Line 1",color:PAL[0],w:13,leg:true}],paths:[],stations:[],arrows:[],logos:[],icons:[],labels:[],legend:{on:true,x:40,y:40,w:320,s:.7}}}
 
 /* 이전 편집기(v1) 지도 변환: 45° 꺾임과 나란히 벌림을 실제 꼭짓점으로 굳힌다 */
 function fromV1(o){
@@ -194,11 +208,13 @@ function clean(o){
  if(!o||!Array.isArray(o.paths)||!Array.isArray(o.lines)||!Array.isArray(o.stations))throw 0;
  const B=blank(),pt=p=>[num(p?.[0],0),num(p?.[1],0),...(p?.[2]?[num(p[2],0)]:[])],al=a=>["start","middle","end"].includes(a)?a:"start",s=v=>v==null?"":String(v);
  const M={v:2,name:s(o.name)||"노선도",w:Math.min(8000,Math.max(200,num(o.w,1600))),h:Math.min(8000,Math.max(200,num(o.h,1200))),bg:col(o.bg,"#FFFFFF")};
+ M.logos=(Array.isArray(o.logos)?o.logos:[]).filter(l=>/^u-\w+$/.test(l?.id)&&typeof l.src=="string"&&l.src.length<400000&&LOGO_SRC.test(l.src)).map(l=>({id:l.id,name:s(l.name),src:l.src,ar:Math.min(8,Math.max(.125,num(l.ar,1)))}));
+ const kind=k=>typeof k=="string"&&(Object.hasOwn(ICO,k)||M.logos.some(l=>l.id===k));
  M.lines=o.lines.map(l=>({id:s(l.id)||uid(),ko:s(l.ko),en:s(l.en),color:col(l.color,"#6B747D"),w:num(l.w,13),sty:STY.some(x=>x[0]===l.sty)?l.sty:"solid",leg:l.leg!==false}));
  M.paths=o.paths.filter(p=>["line","area","river","border"].includes(p.k)&&Array.isArray(p.pts)&&p.pts.length>1&&(p.k!="line"||M.lines.some(l=>l.id===p.line))).map(p=>({id:s(p.id)||uid(),k:p.k,line:p.line,name:s(p.name),color:col(p.color,"#FFFFFF"),w:num(p.w,15),pts:p.pts.map(pt),closed:!!p.closed}));
- M.stations=o.stations.filter(x=>x.pts?.length).map(x=>({id:s(x.id)||uid(),pts:x.pts.map(pt),mk:["dot","ring","cap"].includes(x.mk)?x.mk:"dot",ko:s(x.ko),en:s(x.en),koSub:s(x.koSub),enSub:s(x.enSub),note:s(x.note),size:num(x.size,23),al:al(x.al),dx:num(x.dx,0),dy:num(x.dy,0),bold:!!x.bold,ic:Array.isArray(x.ic)?[...new Set(x.ic)].filter(k=>Object.hasOwn(ICO,k)):[]}));
+ M.stations=o.stations.filter(x=>x.pts?.length).map(x=>({id:s(x.id)||uid(),pts:x.pts.map(pt),mk:["dot","ring","cap"].includes(x.mk)?x.mk:"dot",ko:s(x.ko),en:s(x.en),koSub:s(x.koSub),enSub:s(x.enSub),note:s(x.note),size:num(x.size,23),al:al(x.al),dx:num(x.dx,0),dy:num(x.dy,0),bold:!!x.bold,ic:Array.isArray(x.ic)?[...new Set(x.ic)].filter(kind):[]}));
  M.arrows=(o.arrows||[]).map(a=>({id:s(a.id)||uid(),x:num(a.x,0),y:num(a.y,0),rev:!!a.rev}));
- M.icons=(o.icons||[]).filter(i=>Object.hasOwn(ICO,i.kind)).map(i=>({id:s(i.id)||uid(),kind:i.kind,x:num(i.x,0),y:num(i.y,0),size:num(i.size,44),color:col(i.color,ICO[i.kind][1])}));
+ M.icons=(o.icons||[]).filter(i=>kind(i.kind)).map(i=>({id:s(i.id)||uid(),kind:i.kind,x:num(i.x,0),y:num(i.y,0),size:num(i.size,44),color:col(i.color,ICO[i.kind]?.[1]||"#FFFFFF")}));
  M.labels=(o.labels||[]).map(t=>({id:s(t.id)||uid(),ko:s(t.ko),en:s(t.en),x:num(t.x,0),y:num(t.y,0),size:num(t.size,23),color:col(t.color,"#8C8C8C"),al:al(t.al),it:!!t.it,wt:num(t.wt,400)}));
  const g=o.legend||{};M.legend={on:g.on!==false,x:num(g.x,40),y:num(g.y,40),w:num(g.w,400),s:num(g.s,1)};return M;
 }
@@ -243,9 +259,9 @@ const labText=l=>[l.ko&&{t:l.ko,s:l.size,w:l.wt,c:l.color,x:l.x,y:l.y,a:l.al},l.
 function boxOf(T){if(!T.length)return null;let x=1e9,X=-1e9;for(const t of T){const w=wid(t),l=t.a=="end"?t.x-w:t.a=="middle"?t.x-w/2:t.x;x=Math.min(x,l);X=Math.max(X,l+w)}const y=T[0].y-T[0].s*.88,Y=T.at(-1).y+T.at(-1).s*.25;return {x,y,w:X-x,h:Y-y}}
 /* 역 이름 첫 줄 옆에 붙는 아이콘: 이름이 바뀌거나 움직여도 따라간다 */
 function stIcons(s){const K=s.ic||[];if(!K.length)return [];const t=stText(s)[0]||{t:"",s:s.size,w:700,x:s.pts[0][0]+s.dx,y:s.pts[0][1]+s.dy,a:s.al},z=t.s*1.04,w=t.t?wid(t):0,d=t.a=="end"?-1:1,x=t.a=="middle"?t.x+w/2:t.x+w*d;
- return K.map((k,i)=>({k,z,x:x+d*(6+z/2+i*(z+4)),y:t.y-t.s*.35}))}
-function stBox(s){const b=boxOf(stText(s)),I=stIcons(s);if(!I.length)return b;const X=I.flatMap(i=>[i.x-i.z/2,i.x+i.z/2]),Y=I.flatMap(i=>[i.y-i.z/2,i.y+i.z/2]);if(b){X.push(b.x,b.x+b.w);Y.push(b.y,b.y+b.h)}const x=Math.min(...X),y=Math.min(...Y);return {x,y,w:Math.max(...X)-x,h:Math.max(...Y)-y}}
-const icoBox=i=>({x:i.x-i.size/2,y:i.y-i.size/2,w:i.size,h:i.size});
+ let g=6;return K.map(k=>{const w=z*icoAr(k),o={k,z,w,x:x+d*(g+w/2),y:t.y-t.s*.35};g+=w+4;return o})}
+function stBox(s){const b=boxOf(stText(s)),I=stIcons(s);if(!I.length)return b;const X=I.flatMap(i=>[i.x-i.w/2,i.x+i.w/2]),Y=I.flatMap(i=>[i.y-i.z/2,i.y+i.z/2]);if(b){X.push(b.x,b.x+b.w);Y.push(b.y,b.y+b.h)}const x=Math.min(...X),y=Math.min(...Y);return {x,y,w:Math.max(...X)-x,h:Math.max(...Y)-y}}
+const icoBox=i=>{const w=i.size*icoAr(i.kind);return {x:i.x-w/2,y:i.y-i.size/2,w,h:i.size}};
 function mkBox(s){const X=s.pts.map(p=>p[0]),Y=s.pts.map(p=>p[1]),r=s.mk=="cap"?17:s.mk=="ring"?12:7;return {l:Math.min(...X)-r,r:Math.max(...X)+r,t:Math.min(...Y)-r,b:Math.max(...Y)+r}}
 function place(s,d){const k=mkBox(s),g=11,dx=d.includes("e")?1:d.includes("w")?-1:0,dy=d.includes("s")?1:d.includes("n")?-1:0;s.al=dx>0?"start":dx<0?"end":"middle";s.dx=s.dy=0;const b=boxOf(stText(s))||{y:0,h:0},p=s.pts[0];
  const X=dx>0?k.r+(dy?0:g):dx<0?k.l-(dy?0:g):(k.l+k.r)/2,T=dy>0?k.b+g:dy<0?k.t-g-b.h:(k.t+k.b-b.h)/2;s.dx=Math.round(X-p[0]);s.dy=Math.round(T-b.y)}
@@ -425,7 +441,7 @@ svg.addEventListener("contextmenu",e=>{e.preventDefault();if(draft)finish()});
 const TOOLS=[["sel","선택","V","M6 3l12 9-6 1.5L9 20z"],["hand","이동","H","M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"],0,["line","노선","L","M4 19h5L19 9V4"],["st","역","S","M3 12h5M16 12h5M12 8a4 4 0 100 8 4 4 0 000-8z"],["arr","방향","D","M3 12h17M14 6l6 6-6 6"],0,["area","땅·물","A","M4 9l6-5 10 4-2 11-12 1z"],["river","강","R","M3 8c4-4 6 4 9 0s5 4 9 0M3 16c4-4 6 4 9 0s5 4 9 0"],["border","경계","B","M3 20l4-4M10 13l4-4M17 6l4-3"],["lab","글자","T","M5 6V4h14v2M12 4v16M9 20h6"],["ico","아이콘","I","M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8v8M8 12h8"]];
 $("#rail").innerHTML=TOOLS.map(t=>t?`<button data-tool="${t[0]}" title="${t[1]} (${t[2]})"><svg class="i" viewBox="0 0 24 24"><path d="${t[3]}"/></svg>${t[1]}</button>`:"<hr>").join("");
 $("#rail").onclick=e=>{const b=e.target.closest("[data-tool]");if(b)setTool(b.dataset.tool)};
-const HINT={hand:"끌어서 화면을 움직여요",line:"눌러서 꼭짓점을 찍고, 마지막 점을 한 번 더 누르면 끝나요. 첫 점을 누르면 순환선이 돼요",st:"노선 위를 누르면 역이 노선에 붙어요",arr:"노선 위를 누르면 화살표가 생겨요. 같은 화살표를 다시 누르면 반대로 돌아요",area:"끌면 사각형, 눌러서 찍으면 자유로운 모양이 돼요",river:"눌러서 강줄기를 이어요. 마지막 점을 한 번 더 누르면 끝나요",border:"눌러서 경계선을 이어요. 마지막 점을 한 번 더 누르면 끝나요",lab:"지역 이름을 넣을 곳을 누르세요",ico:"위에서 아이콘을 고르고 놓을 곳을 누르세요. 역 이름 옆에 붙이려면 역을 골라 속성에서 켜세요"};
+const HINT={hand:"끌어서 화면을 움직여요",line:"눌러서 꼭짓점을 찍고, 마지막 점을 한 번 더 누르면 끝나요. 첫 점을 누르면 순환선이 돼요",st:"노선 위를 누르면 역이 노선에 붙어요",arr:"노선 위를 누르면 화살표가 생겨요. 같은 화살표를 다시 누르면 반대로 돌아요",area:"끌면 사각형, 눌러서 찍으면 자유로운 모양이 돼요",river:"눌러서 강줄기를 이어요. 마지막 점을 한 번 더 누르면 끝나요",border:"눌러서 경계선을 이어요. 마지막 점을 한 번 더 누르면 끝나요",lab:"지역 이름을 넣을 곳을 누르세요",ico:"아이콘을 고르고 놓을 곳을 누르세요. 역 이름 옆 아이콘은 역 속성에서 켜요"};
 function setTool(t){finish(true);tool=t;ghost=null;if(t!="sel"){const L={line:"line",st:"st",arr:"arr",area:"geo",river:"geo",border:"border",lab:"lab",ico:"ico"}[t];if(L){vis[L]=true;lock[L]=false}if(t!="hand"){sel=[];vi=null}}svg.style.cursor=t=="sel"?"default":t=="hand"?"grab":"crosshair";all()}
 let icoKind="air";
 const PK={line:1,river:1,border:1,area:1};
@@ -452,7 +468,7 @@ function use(p,e){
  if(tool=="st"){commit();const q=snapSt(p,e.shiftKey),h=hostsOf(q,M,4),n=new Set(h.map(x=>x.q.line)).size,s={id:uid(),pts:[q],mk:n>1?"ring":"dot",ko:"새 역",en:"New station",koSub:"",enSub:"",note:"",size:n>1?28:23,al:"start",dx:0,dy:0};
   let d="e";if(h[0]){const a=h[0].q.pts[h[0].i],b=h[0].q.pts[h[0].j];if(Math.abs(b[0]-a[0])>Math.abs(b[1]-a[1])*1.5)d="s"}place(s,d);M.stations.push(s);select({t:"st",id:s.id});all();save();if(e.pointerType=="mouse"){$("#f-ko")?.focus();$("#f-ko")?.select()}return}
  if(tool=="arr"){const a=M.arrows.find(a=>Math.hypot(a.x-p[0],a.y-p[1])<14/view.k+4);if(a){commit();a.rev=!a.rev;select({t:"arr",id:a.id});all();save();return}const q=snapSt(p);if(!hostsOf(q,M,3).length){toast("노선 위를 눌러 주세요");return}commit();const n={id:uid(),x:q[0],y:q[1],rev:false};M.arrows.push(n);select({t:"arr",id:n.id});all();save();return}
- if(tool=="ico"){commit();const n={id:uid(),kind:icoKind,x:Math.round(p[0]),y:Math.round(p[1]),size:44,color:ICO[icoKind][1]};M.icons.push(n);tool="sel";svg.style.cursor="default";select({t:"ico",id:n.id});all();save();return}
+ if(tool=="ico"){commit();const n={id:uid(),kind:icoKind,x:Math.round(p[0]),y:Math.round(p[1]),size:44,color:ICO[icoKind]?.[1]||"#FFFFFF"};M.icons.push(n);tool="sel";svg.style.cursor="default";select({t:"ico",id:n.id});all();save();return}
  if(tool=="lab"){commit();const n={id:uid(),ko:"지역 이름",en:"Region",x:Math.round(p[0]),y:Math.round(p[1]),size:23,color:"#8C8C8C",al:"middle",it:true,wt:300};M.labels.push(n);tool="sel";svg.style.cursor="default";select({t:"lab",id:n.id});all();save();$("#f-ko")?.focus();$("#f-ko")?.select()}}
 function newLine(){const n=M.lines.length+1,used=M.lines.map(l=>l.color.toUpperCase()),l={id:uid(),ko:n+"호선",en:"Line "+n,color:PAL.find(c=>!used.includes(c))||PAL[n%PAL.length],w:M.lines[0]?.w||13,leg:true};M.lines.push(l);act=l.id;const g=M.legend,L=legend();if(L&&g.y+L.h>M.h-8)g.y=Math.max(8,Math.round(M.h-8-L.h));return l}
 function del(){if(!sel.length)return;const s=sel[0];
@@ -494,14 +510,15 @@ function props(){
  const s=sel[0],o=s&&get(s);
  if(!o)return `<h2>지도</h2>${F("name","지도 이름",M.name)}<div class="g">${F("w","너비",M.w,"number",'min="200" max="8000"')}${F("h","높이",M.h,"number",'min="200" max="8000"')}</div>${F("bg","바탕색",M.bg,"color")}
  <h3>그리기</h3>${Ck("o-octo","45° 각도에 맞추기",opt.octo)}${Ck("o-grid","10px 격자에 맞추기",opt.grid)}${Ck("o-glue","맞닿은 꼭짓점 함께 옮기기",opt.glue)}
+ <h3>내 로고</h3><p class="n">고속열차나 회사 로고를 올려 아이콘처럼 쓸 수 있어요. 배경이 투명한 PNG나 SVG가 가장 깔끔해요.</p>${M.logos.map(l=>`<div class="row"><button class="m" data-uselogo="${l.id}" title="지도에 놓기">${icoBtn(l.id)}</button><button class="b d" data-rmlogo="${l.id}" aria-label="${E(l.name)} 로고 삭제">삭제</button></div>`).join("")}<div class="bs">${Bt("logo","로고 이미지 올리기")}</div>
  <h3>밑그림</h3><p class="n">사진이나 스케치를 깔고 따라 그릴 수 있어요. 저장하거나 내보낼 때는 빠져요.</p>${under?Rg("o-under","진하기",under.o,.05,1,.05):""}<div class="bs">${Bt("img",under?"이미지 바꾸기":"이미지 깔기")}${under?Bt("noimg","빼기"):""}</div>
  <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 화면 이동, 고른 노선은 구간이 평행 이동</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>여러 개 고르기, 빈 곳에서 끌면 범위 선택</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
  if(s.t=="st")return `<h2>역</h2>${F("ko","역 이름",o.ko)}${F("en","영문 이름",o.en)}<div class="g">${F("koSub","부역명",o.koSub)}${F("enSub","영문 부역명",o.enSub)}</div>${F("note","빨간 안내문",o.note,"text",'placeholder="(외선순환 정차)"')}
- <h3>이름 옆 아이콘</h3><div class="ics">${Object.keys(ICO).map(k=>`<button class="b" data-ic="${k}" aria-pressed="${(o.ic||[]).includes(k)}">${icoBtn(k)}</button>`).join("")}</div>
+ <h3>이름 옆 아이콘</h3><div class="ics">${kinds().map(k=>`<button class="b" data-ic="${k}" aria-pressed="${(o.ic||[]).includes(k)}">${icoBtn(k)}</button>`).join("")}</div><div class="bs">${Bt("logo","로고 이미지 올리기")}</div>
  <h3>역 모양</h3>${Seg("mk",o.mk,[["dot","작은 점"],["ring","고리"],["cap","환승 캡슐"]])}${o.mk=="cap"?`<div class="bs">${Bt("adddot","점 추가")}${o.pts.length>1?Bt("rmdot","점 빼기")+Bt("split","역으로 나누기"):""}</div><p class="n">흰 점을 끌어 각 노선 위에 놓으면 노선 색이 자동으로 들어가요.</p>`:""}
  <h3>이름 위치</h3><div class="dir">${["nw↖","n↑","ne↗","w←","","e→","sw↙","s↓","se↘"].map(d=>d?`<button data-place="${d.slice(0,-1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>`:"<span>●</span>").join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alSeg(o.al)}${Rg("size","글자 크기",o.size,12,60)}${Ck("bold","영문 이름 굵게",o.bold)}<div class="bs">${Bt("dup","복제")}${Bt("del","역 삭제","d")}</div>`;
  if(s.t=="lab")return `<h2>지역 글자</h2>${F("ko","이름",o.ko)}${F("en","영문 이름",o.en)}${F("color","색",o.color,"color")}${Rg("size","글자 크기",o.size,10,120)}${Rg("wt","굵기",o.wt,300,800,100)}${alSeg(o.al)}${Ck("it","영문 기울임",o.it)}<div class="bs">${Bt("dup","복제")}${Bt("del","삭제","d")}</div>`;
- if(s.t=="ico")return `<h2>아이콘</h2><div class="ics">${Object.keys(ICO).map(k=>`<button class="b" data-set="kind" data-val="${k}" aria-pressed="${k==o.kind}">${icoBtn(k)}</button>`).join("")}</div>${F("color","색",o.color,"color")}${Rg("size","크기",o.size,16,160)}<div class="bs">${Bt("dup","복제")}${Bt("del","삭제","d")}</div>`;
+ if(s.t=="ico")return `<h2>아이콘</h2><div class="ics">${kinds().map(k=>`<button class="b" data-set="kind" data-val="${k}" aria-pressed="${k==o.kind}">${icoBtn(k)}</button>`).join("")}</div><div class="bs">${Bt("logo","로고 이미지 올리기")}</div>${ICO[o.kind]?F("color","색",o.color,"color"):""}${Rg("size","크기",o.size,16,160)}<div class="bs">${Bt("dup","복제")}${Bt("del","삭제","d")}</div>`;
  if(s.t=="arr")return `<h2>방향 화살표</h2><p class="n">노선을 따라 끌어 옮기면 각도가 저절로 맞아요.</p><div class="bs">${Bt("rev","반대로 돌리기","k")}${Bt("dup","복제")}${Bt("del","삭제","d")}</div>`;
  if(s.t=="leg")return `<h2>범례</h2><p class="n">이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${F("w","너비",o.w,"number",'min="60"')}${Rg("s","크기",o.s,.3,2,.05)}<div class="bs">${Bt("del","범례 숨기기")}</div>`;
  if(s.t=="line"||s.t=="path"&&o.k=="line"){const l=s.t=="line"?o:lineOf(o.line);let h="";
@@ -517,7 +534,7 @@ function panel(){
  else h=props();
  $("#body").innerHTML=h}
 function acts(){const a=$("#act");a.hidden=!(draft&&!draft.rect);if(!a.hidden)a.innerHTML=(draft.pts.length>1?`<button data-a="fin">그리기 끝내기</button>`:"<i></i>")+`<button data-a="cancel">취소</button>`;
- const s=$("#strip");s.hidden=tool!="line"&&tool!="ico";if(tool=="ico")s.innerHTML=Object.keys(ICO).map(k=>`<button data-ico="${k}" aria-pressed="${k==icoKind}">${icoBtn(k)}</button>`).join("");if(tool=="line")s.innerHTML=M.lines.map(l=>`<button data-line="${E(l.id)}" aria-pressed="${l.id==act}"><i style="background:${chipBg(l)}"></i>${E(l.ko)}</button>`).join("")+`<button data-a="newline">+ 새 노선</button>`}
+ const s=$("#strip");s.hidden=tool!="line"&&tool!="ico";if(!kinds().includes(icoKind))icoKind="air";if(tool=="ico")s.innerHTML=kinds().map(k=>`<button data-ico="${k}" aria-pressed="${k==icoKind}">${icoBtn(k)}</button>`).join("")+`<button data-a="logo">+ 로고 올리기</button>`;if(tool=="ico"){const b=s.querySelector("[aria-pressed=true]");if(b)s.scrollLeft=b.offsetLeft-(s.clientWidth-b.offsetWidth)/2}if(tool=="line")s.innerHTML=M.lines.map(l=>`<button data-line="${E(l.id)}" aria-pressed="${l.id==act}"><i style="background:${chipBg(l)}"></i>${E(l.ko)}</button>`).join("")+`<button data-a="newline">+ 새 노선</button>`}
 function all(){draw();panel();acts();$("#mapName").textContent=M.name;btns();$("#hint").textContent=HINT[tool]||"";document.querySelectorAll("[data-tool]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tool==tool))}
 let editing=false;$("#body").addEventListener("focusin",()=>editing=false);
 const begin=()=>{if(!editing){commit();editing=true}};
@@ -537,35 +554,43 @@ const ACT={merge,split,dup,del,newline(){commit();newLine();const a=act;tool="se
  par(){commit();const p=get(sel[0]),l=lineOf(p.line),n={...p,id:uid(),pts:offsetPts(p,l.w+7)};M.paths.push(n);select({t:"path",id:n.id});all();save();toast("옆에 복제했어요. ‘속한 노선’에서 노선을 바꿔 보세요")},
  adddot(){commit();const s=get(sel[0]),p=s.pts.at(-1);s.pts.push([p[0]+20,p[1]]);all();save()},rmdot(){commit();get(sel[0]).pts.pop();all();save()},
  land(){commit();get(sel[0]).color="#FFFFFF";all();save()},water(){commit();get(sel[0]).color=waterCol();all();save()},
- front(){order(1)},back(){order(-1)},img(){$("#fImg").click()},noimg(){under=null;all()}};
+ front(){order(1)},back(){order(-1)},img(){$("#fImg").click()},logo(){logoFor={map:cur,s:sel.length==1&&["st","ico"].includes(sel[0].t)?sel[0]:null};$("#fLogo").click()},noimg(){under=null;all()}};
 function order(d){const o=get(sel[0]),G=M.paths.filter(p=>p.k=="area"||p.k=="river"),n=G[G.indexOf(o)+d];if(!n)return;commit();const a=M.paths.indexOf(o),b=M.paths.indexOf(n);[M.paths[a],M.paths[b]]=[n,o];all();save()}
 document.addEventListener("click",e=>{
  const q=s=>e.target.closest(s);let b;
  if(b=q("[data-a]")){ACT[b.dataset.a]?.();return}
  if(b=q("#strip [data-line]")){const id=b.dataset.line;if(draft){finish(true);tool="line"}act=id;sel=[];setTool("line");return}
  if(b=q("[data-ico]")){icoKind=b.dataset.ico;acts();return}
+ if(b=q("[data-uselogo]")){icoKind=b.dataset.uselogo;setTool("ico");return}
+ if(b=q("[data-rmlogo]")){const k=b.dataset.rmlogo;commit();M.logos=M.logos.filter(l=>l.id!=k);M.icons=M.icons.filter(i=>i.kind!=k);for(const s of M.stations)if(s.ic)s.ic=s.ic.filter(x=>x!=k);sel=[];all();save();toast("로고를 지웠어요. 되돌리기로 살릴 수 있어요");return}
  if(b=q("[data-ic]")){commit();const o=get(sel[0]),k=b.dataset.ic,I=o.ic||[];o.ic=I.includes(k)?I.filter(x=>x!=k):[...I,k];all();save();return}
  if(b=q("#body [data-line]")){act=b.dataset.line;sel=[{t:"line",id:act}];vi=null;tool="sel";tab="prop";all();return}
  if(b=q("[data-tab]")){tab=b.dataset.tab;panel();return}
- if(b=q("[data-set]")){commit();const o=get(sel[0]),k=b.dataset.set,v=b.dataset.val;if(k=="al"&&o.al!=v){const x=boxOf(o.pts?stText(o):labText(o));if(x){const f=a=>a=="start"?0:a=="end"?x.w:x.w/2,d=Math.round(f(v)-f(o.al));o.pts?o.dx+=d:o.x+=d}}if(k=="mk"&&v!="cap"&&o.pts.length>1){o.pts=[o.pts[0]]}if(k=="kind"&&o.color==ICO[o.kind][1])o.color=ICO[v][1];o[k]=v;all();save();return}
+ if(b=q("[data-set]")){commit();const o=get(sel[0]),k=b.dataset.set,v=b.dataset.val;if(k=="al"&&o.al!=v){const x=boxOf(o.pts?stText(o):labText(o));if(x){const f=a=>a=="start"?0:a=="end"?x.w:x.w/2,d=Math.round(f(v)-f(o.al));o.pts?o.dx+=d:o.x+=d}}if(k=="mk"&&v!="cap"&&o.pts.length>1){o.pts=[o.pts[0]]}if(k=="kind"&&ICO[v]&&(!ICO[o.kind]||o.color==ICO[o.kind][1]))o.color=ICO[v][1];o[k]=v;all();save();return}
  if(b=q("[data-place]")){commit();place(get(sel[0]),b.dataset.place);all();save();return}
  if(b=q("[data-mv]")){const [i,d]=b.dataset.mv.split(",").map(Number);commit();const [x]=M.lines.splice(i,1);M.lines.splice(i+d,0,x);all();save();return}
  if(b=q("[data-vis]")){const k=b.dataset.vis;if(k=="leg"){commit();M.legend.on=!M.legend.on||vis.leg===false;vis.leg=true;save()}else vis[k]=vis[k]===false;sel=[];all();return}
  if(b=q("[data-lock]")){const k=b.dataset.lock;lock[k]=!lock[k];sel=[];all();return}
  if(!q("#pop")&&!q("header button"))closePop()});
 $("#undo").onclick=()=>travel(undoS,redoS);$("#redo").onclick=()=>travel(redoS,undoS);$("#zi").onclick=()=>zoom(1.25);$("#zo").onclick=()=>zoom(.8);$("#zf").onclick=fit;
+let logoFor=null;
+$("#fLogo").onchange=async e=>{const f=e.target.files[0],to=logoFor;e.target.value="";if(!f||!to)return;let l;try{l=await readLogo(f)}catch{toast("이 이미지는 읽지 못했어요. PNG, JPG, SVG로 올려 주세요");return}
+ if(to.map!==cur)return;commit();M.logos.push(l);const o=to.s&&get(to.s);
+ if(!o){icoKind=l.id;setTool("ico");save();toast("로고를 올렸어요. 놓을 곳을 누르세요");return}
+ if(to.s.t=="st")o.ic=[...(o.ic||[]),l.id];else o.kind=l.id;all();save();toast("로고를 넣었어요")};
 $("#fImg").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const r=new FileReader();r.onload=()=>{under={src:r.result,o:.4};all()};r.readAsDataURL(f)};
 
 /* ───── 내보내기 ───── */
 let pops=null;function closePop(){$("#pop").hidden=true;pops=null}
 function openPop(btn,html){if(pops==btn){closePop();return}pops=btn;const p=$("#pop"),r=btn.getBoundingClientRect();p.innerHTML=html;p.hidden=false;p.style.top=r.bottom+6+"px";p.style.left=Math.max(10,Math.min(r.left,innerWidth-p.offsetWidth-10))+"px"}
-const svgWrap=(s,k=1)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${M.w*k}" height="${M.h*k}" viewBox="0 0 ${M.w} ${M.h}" font-family="${E(FONT)}">${s}</svg>`;
+const svgWrap=(s,k=1)=>`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${M.w*k}" height="${M.h*k}" viewBox="0 0 ${M.w} ${M.h}" font-family="${E(FONT)}">${s}</svg>`;
 async function png(k){
  const c=document.createElement("canvas");c.width=Math.round(M.w*k);c.height=Math.round(M.h*k);const x=c.getContext("2d"),L=legend();
  const im=s=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{x.drawImage(i,0,0,c.width,c.height);ok()};i.onerror=no;i.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgWrap(s,k))});
  const tx=T=>{x.save();x.scale(k,k);for(const t of T){x.font=fnt(t);x.fillStyle=t.c;x.textAlign={middle:"center",end:"right"}[t.a]||"left";if("letterSpacing" in x)x.letterSpacing=-t.s*.02+"px";x.fillText(t.t,t.x,t.y)}x.restore()};
  const T=texts();await Promise.all([...new Set([...T,...(L?L.T:[])].map(t=>fnt(t)))].map(f=>document.fonts.load(f,"가A").catch(()=>0)));
- await im(geom());tx(T);if(L){await im(L.o);tx(L.T)}return new Promise(ok=>c.toBlob(ok,"image/png"))}
+ logoSink=[];let base,logos;try{base=geom()}finally{logos=logoSink;logoSink=null}await im(base);
+ for(const l of logos){const i=new Image();i.src=l.src;await i.decode();x.imageSmoothingQuality="high";x.drawImage(i,l.x*k,l.y*k,l.w*k,l.h*k)}tx(T);if(L){await im(L.o);tx(L.T)}return new Promise(ok=>c.toBlob(ok,"image/png"))}
 let dl;const file=x=>(M.name.replace(/[\\/:*?"<>|]+/g,"").trim()||"노선도")+"."+x;
 async function give(ext,data){
  if(!window.claude){const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:ext=="svg"?"image/svg+xml":"application/json"})),a=document.createElement("a");a.href=u;a.download=file(ext);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast("파일을 내려받았어요");return}
