@@ -1,0 +1,326 @@
+import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
+import { $ } from "./dom";
+import { duplicate, merge, order, removeSelected, split } from "./edit";
+import { offsetPts } from "./geometry";
+import { ICONS, isBuiltin, readLogo } from "./icons";
+import { drawPanel, drawToolStrip, refresh } from "./panel";
+import { select } from "./pointer";
+import { closePop, openPop } from "./popup";
+import { app, commit, getItem, lineOf, locked, onlySelected, stepHistory, visible } from "./state";
+import { scheduleSave } from "./storage";
+import { boxOf, labelText, placeName, stationText } from "./text";
+import { toast } from "./toast";
+import { finishDraft, newLine, setTool, waterCol } from "./tools";
+import { uid } from "./util";
+import { fit, zoom } from "./view";
+
+function paint(color: string) {
+  const p = onlySelected("path");
+  if (!p) return;
+  commit();
+  p.color = color;
+  refresh();
+  scheduleSave();
+}
+
+/* data-a 단추가 하는 일 */
+const ACTIONS: Record<string, () => void> = {
+  merge,
+  split,
+  dup: duplicate,
+  del: removeSelected,
+  newline() {
+    commit();
+    newLine();
+    const a = app.lineId;
+    app.tool = "sel";
+    setTool("line");
+    app.lineId = a;
+    refresh();
+    scheduleSave();
+  },
+  drawline() {
+    app.lineId = app.sel[0].id;
+    setTool("line");
+  },
+  goline() {
+    const line = onlySelected("path")?.line;
+    if (!line) return;
+    app.sel = [{ t: "line", id: line }];
+    app.vertex = null;
+    refresh();
+  },
+  fin() {
+    finishDraft();
+  },
+  cancel() {
+    app.draft = null;
+    app.ghost = null;
+    refresh();
+  },
+  rev() {
+    const a = onlySelected("arr");
+    if (!a) return;
+    commit();
+    a.rev = !a.rev;
+    refresh();
+    scheduleSave();
+  },
+  flip() {
+    const p = onlySelected("path");
+    if (!p) return;
+    commit();
+    p.pts.reverse();
+    app.vertex = null;
+    refresh();
+    scheduleSave();
+    toast("화살표 방향도 함께 뒤집혔어요");
+  },
+  par() {
+    const p = onlySelected("path"),
+      l = lineOf(p?.line);
+    if (!p || !l) return;
+    commit();
+    const n = { ...p, id: uid(), pts: offsetPts(p, l.w + 7) };
+    app.map.paths.push(n);
+    select({ t: "path", id: n.id });
+    refresh();
+    scheduleSave();
+    toast("옆에 복제했어요. ‘속한 노선’에서 노선을 바꿔 보세요");
+  },
+  adddot() {
+    const s = onlySelected("st");
+    if (!s) return;
+    commit();
+    const p = s.pts[s.pts.length - 1];
+    s.pts.push([p[0] + 20, p[1]]);
+    refresh();
+    scheduleSave();
+  },
+  rmdot() {
+    const s = onlySelected("st");
+    if (!s) return;
+    commit();
+    s.pts.pop();
+    refresh();
+    scheduleSave();
+  },
+  land() {
+    paint("#FFFFFF");
+  },
+  water() {
+    paint(waterCol());
+  },
+  front() {
+    order(1);
+  },
+  back() {
+    order(-1);
+  },
+  img() {
+    $("#fImg").click();
+  },
+  logo() {
+    const s = app.sel.length == 1 ? app.sel[0] : null;
+    logoFor = { map: app.mapId, s: s?.t == "st" || s?.t == "ico" ? s : null };
+    $("#fLogo").click();
+  },
+  noimg() {
+    app.underlay = null;
+    refresh();
+  },
+};
+
+document.addEventListener("click", (e) => {
+  const q = (s: string) => (e.target as Element).closest<HTMLElement>(s);
+  let b: HTMLElement | null;
+  if ((b = q("[data-a]"))) {
+    ACTIONS[b.dataset.a!]?.();
+    return;
+  }
+  if ((b = q("#strip [data-line]"))) {
+    const id = b.dataset.line;
+    if (app.draft) {
+      finishDraft(true);
+      app.tool = "line";
+    }
+    app.lineId = id;
+    app.sel = [];
+    setTool("line");
+    return;
+  }
+  if ((b = q("[data-ico]"))) {
+    app.iconKind = b.dataset.ico!;
+    drawToolStrip();
+    return;
+  }
+  if ((b = q("[data-uselogo]"))) {
+    app.iconKind = b.dataset.uselogo!;
+    setTool("ico");
+    return;
+  }
+  if ((b = q("[data-rmlogo]"))) {
+    const k = b.dataset.rmlogo!;
+    commit();
+    app.map.logos = app.map.logos.filter((l) => l.id != k);
+    app.map.icons = app.map.icons.filter((i) => i.kind != k);
+    for (const s of app.map.stations) if (s.ic) s.ic = s.ic.filter((x) => x != k);
+    app.sel = [];
+    refresh();
+    scheduleSave();
+    toast("로고를 지웠어요. 되돌리기로 살릴 수 있어요");
+    return;
+  }
+  if ((b = q("[data-ic]"))) {
+    const o = onlySelected("st");
+    if (!o) return;
+    commit();
+    const k = b.dataset.ic!,
+      I = o.ic || [];
+    o.ic = I.includes(k) ? I.filter((x) => x != k) : [...I, k];
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("#body [data-line]"))) {
+    app.lineId = b.dataset.line!;
+    app.sel = [{ t: "line", id: app.lineId }];
+    app.vertex = null;
+    app.tool = "sel";
+    app.tab = "prop";
+    refresh();
+    return;
+  }
+  if ((b = q("[data-tab]"))) {
+    app.tab = b.dataset.tab as Tab;
+    drawPanel();
+    return;
+  }
+  if ((b = q("[data-set]"))) {
+    commit();
+    const item = getItem(app.sel[0])!,
+      k = b.dataset.set!,
+      v = b.dataset.val!;
+    if (k == "al" && "al" in item && item.al != v) {
+      /* 정렬을 바꿔도 글자가 제자리에 있도록 기준점을 옮긴다 */
+      const o = item as Station | Label,
+        x = boxOf("pts" in o ? stationText(o) : labelText(o));
+      if (x) {
+        const f = (a: string) => (a == "start" ? 0 : a == "end" ? x.w : x.w / 2),
+          d = Math.round(f(v) - f(o.al));
+        if ("pts" in o) o.dx += d;
+        else o.x += d;
+      }
+    }
+    if (k == "mk" && v != "cap" && "pts" in item && item.pts.length > 1) item.pts = [item.pts[0]];
+    if (k == "kind" && isBuiltin(v)) {
+      const o = item as Icon;
+      if (!isBuiltin(o.kind) || o.color == ICONS[o.kind][1]) o.color = ICONS[v][1];
+    }
+    (item as unknown as Record<string, unknown>)[k] = v;
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-place]"))) {
+    const s = onlySelected("st");
+    if (!s) return;
+    commit();
+    placeName(s, b.dataset.place!);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-mv]"))) {
+    const [i, d] = b.dataset.mv!.split(",").map(Number);
+    commit();
+    const [x] = app.map.lines.splice(i, 1);
+    app.map.lines.splice(i + d, 0, x);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-vis]"))) {
+    const k = b.dataset.vis as Layer;
+    if (k == "leg") {
+      commit();
+      app.map.legend.on = !app.map.legend.on || visible.leg === false;
+      visible.leg = true;
+      scheduleSave();
+    } else visible[k] = visible[k] === false;
+    app.sel = [];
+    refresh();
+    return;
+  }
+  if ((b = q("[data-lock]"))) {
+    const k = b.dataset.lock as Layer;
+    locked[k] = !locked[k];
+    app.sel = [];
+    refresh();
+    return;
+  }
+  if (!q("#pop") && !q("header button")) closePop();
+});
+
+$("#undo").onclick = () => stepHistory(app.undo, app.redo);
+
+$("#redo").onclick = () => stepHistory(app.redo, app.undo);
+
+$("#zi").onclick = () => zoom(1.25);
+
+$("#zo").onclick = () => zoom(0.8);
+
+$("#zf").onclick = fit;
+
+/* 올린 로고를 넣을 곳. s가 없으면 지도에 새로 놓는다 */
+let logoFor: { map: string; s: Extract<Selection, { t: "st" | "ico" }> | null } | null = null;
+
+$("#fLogo").onchange = async (e) => {
+  const input = e.target as HTMLInputElement,
+    f = input.files?.[0],
+    to = logoFor;
+  input.value = "";
+  if (!f || !to) return;
+  let l;
+  try {
+    l = await readLogo(f);
+  } catch {
+    toast("이 이미지는 읽지 못했어요. PNG, JPG, SVG로 올려 주세요");
+    return;
+  }
+  if (to.map !== app.mapId) return;
+  commit();
+  app.map.logos.push(l);
+  const o = to.s && getItem(to.s);
+  if (!to.s || !o) {
+    app.iconKind = l.id;
+    setTool("ico");
+    scheduleSave();
+    toast("로고를 올렸어요. 놓을 곳을 누르세요");
+    return;
+  }
+  if ("pts" in o) o.ic = [...(o.ic || []), l.id];
+  else o.kind = l.id;
+  refresh();
+  scheduleSave();
+  toast("로고를 넣었어요");
+};
+
+$("#fImg").onchange = (e) => {
+  const input = e.target as HTMLInputElement,
+    f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    app.underlay = { src: String(r.result), o: 0.4 };
+    refresh();
+  };
+  r.readAsDataURL(f);
+};
+
+$("#outBtn").onclick = (e) =>
+  openPop(
+    e.currentTarget as HTMLElement,
+    `<button class="it" data-x="png2">PNG 이미지<small>${app.map.w * 2} × ${app.map.h * 2}px, 공유하거나 올릴 때</small></button><button class="it" data-x="png1">PNG 작게<small>${app.map.w} × ${app.map.h}px</small></button><button class="it" data-x="svg">SVG<small>일러스트레이터나 피그마에서 이어서 작업할 때</small></button><hr><button class="it" data-x="json">편집 파일 (JSON)<small>나중에 다시 불러와 고칠 때</small></button>`,
+  );

@@ -1,0 +1,235 @@
+import type { Box, ItemKind, Layer, MapPath, Point, TextRun } from "./types";
+import { $ } from "./dom";
+import { hostsOf, pathData, segsOf } from "./geometry";
+import { iconSvg, lineSvg } from "./icons";
+import { app, getItem, lineOf, locked, visible } from "./state";
+import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
+import { FONT, esc, round1 } from "./util";
+
+export const textSvg = (T: TextRun[]) =>
+  T.map(
+    (t) =>
+      `<text x="${round1(t.x)}" y="${round1(t.y)}" font-size="${round1(t.s)}" font-weight="${t.w}" fill="${t.c}" text-anchor="${t.a || "start"}"${t.i ? ' font-style="italic"' : ""} letter-spacing="${round1(-t.s * 0.02 * 10) / 10}">${esc(t.t)}</text>`,
+  ).join("");
+
+export function legend(): { o: string; T: TextRun[]; h: number } | null {
+  const g = app.map.legend,
+    L = app.map.lines.filter((l) => l.leg);
+  if (!g.on || !L.length || visible.leg === false) return null;
+  const s = g.s,
+    h = (L.length * 88 + 22) * s,
+    T: TextRun[] = [];
+  let o = `<rect x="${g.x + 4 * s}" y="${g.y + 4 * s}" width="${g.w - 8 * s}" height="${h - 8 * s}" fill="#fff" stroke="#000" stroke-width="${8 * s}"/>`;
+  L.forEach((l, i) => {
+    const y = g.y + (23 + i * 88) * s - 0;
+    o +=
+      !l.sty || l.sty == "solid"
+        ? `<rect x="${g.x + 31 * s}" y="${y}" width="${18 * s}" height="${72 * s}" fill="${l.color}"/>`
+        : lineSvg(`M${g.x + 40 * s} ${y}v${72 * s}`, l.color, 18 * s, l.sty);
+    const x = g.x + 68 * s;
+    T.push({ t: l.ko, s: 38 * s, w: 800, c: "#000000", x, y: y + (l.en ? 37 : 49) * s });
+    if (l.en) T.push({ t: l.en, s: 26 * s, w: 500, c: "#000000", x, y: y + 64 * s });
+  });
+  return { o, T, h };
+}
+
+function dotCol(p: Point) {
+  const c = [...new Set(hostsOf(p, app.map, 4).map((h) => h.q.line))];
+  return c.length == 1 ? lineOf(c[0])!.color : null;
+}
+
+/* 실선 위의 작은 점은 흰 점만, 점선·철도 무늬나 빈 곳에서는 테두리를 둘러 보이게 한다 */
+function dotEdge(p: Point) {
+  const L = hostsOf(p, app.map, 4).map((h) => lineOf(h.q.line));
+  if (L.length && L.every((l) => !l?.sty || l.sty == "solid")) return "";
+  return ` stroke="${L[0]?.color || "#000"}" stroke-width="2.5"`;
+}
+
+export function mapSvg() {
+  let o = `<rect width="${app.map.w}" height="${app.map.h}" fill="${app.map.bg}"/>`;
+  const on = (k: Layer) => visible[k] !== false;
+  if (on("geo"))
+    for (const p of app.map.paths) {
+      if (p.k == "area") o += `<path d="${pathData(p.pts, true)}" fill="${p.color}"/>`;
+      if (p.k == "river")
+        o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-linejoin="round"/>`;
+    }
+  if (on("border"))
+    for (const p of app.map.paths)
+      if (p.k == "border")
+        o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-dasharray="${p.w! * 4.4} ${p.w! * 2.4}"/>`;
+  if (on("line")) {
+    for (const l of app.map.lines)
+      for (const p of app.map.paths)
+        if (p.k == "line" && p.line == l.id) o += lineSvg(pathData(p.pts, p.closed), l.color, l.w, l.sty);
+  }
+  if (on("arr"))
+    for (const a of app.map.arrows) {
+      const h = hostsOf([a.x, a.y], app.map, 8)[0];
+      let g = 0,
+        w = 13,
+        c = `fill="#fff"`;
+      if (h) {
+        g = (h.ang * 180) / Math.PI;
+        const l = lineOf(h.q.line)!;
+        w = l.w;
+        if (l.sty && l.sty != "solid")
+          c = `fill="${l.color}" stroke="#fff" stroke-width="3" paint-order="stroke"`;
+      }
+      if (a.rev) g += 180;
+      const z = w / 13;
+      o += `<path d="M${-4.5 * z} ${-4.6 * z}L${5.5 * z} 0L${-4.5 * z} ${4.6 * z}Z" ${c} transform="translate(${round1(a.x)} ${round1(a.y)}) rotate(${round1(g)})"/>`;
+    }
+  if (on("st"))
+    for (const s of app.map.stations) {
+      if (s.mk == "cap") {
+        const d = s.pts.length > 1 ? pathData(s.pts) : `M${s.pts[0][0]} ${s.pts[0][1]}h.01`,
+          q = `fill="none" stroke-linecap="round" stroke-linejoin="round" d="${d}"`;
+        o +=
+          `<path ${q} stroke="#000" stroke-width="35"/><path ${q} stroke="#fff" stroke-width="26"/>` +
+          s.pts
+            .map((p) => {
+              const c = dotCol(p);
+              return `<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="${c || "#000"}"/>`;
+            })
+            .join("");
+      } else
+        o += s.pts
+          .map((p) =>
+            s.mk == "ring"
+              ? `<circle cx="${p[0]}" cy="${p[1]}" r="11" fill="#fff" stroke="#000" stroke-width="4.5"/>`
+              : `<circle cx="${p[0]}" cy="${p[1]}" r="5.2" fill="#fff"${dotEdge(p)}/>`,
+          )
+          .join("");
+      o += stationIcons(s)
+        .map((i) => iconSvg(i.k, i.x, i.y, i.z))
+        .join("");
+    }
+  if (on("ico")) for (const i of app.map.icons) o += iconSvg(i.kind, i.x, i.y, i.size, i.color);
+  return o;
+}
+
+export const allTexts = () => [
+  ...(visible.lab === false ? [] : app.map.labels.flatMap(labelText)),
+  ...(visible.st === false ? [] : app.map.stations.flatMap(stationText)),
+];
+
+export function draw() {
+  const L = legend();
+  $("#scene").innerHTML =
+    `<g font-family="${esc(FONT)}">${mapSvg()}${app.underlay ? `<image href="${app.underlay.src}" width="${app.map.w}" height="${app.map.h}" opacity="${app.underlay.o}" preserveAspectRatio="xMidYMid meet"/>` : ""}${textSvg(allTexts())}${L ? L.o + textSvg(L.T) : ""}</g>`;
+  drawHits(L);
+  drawOverlay();
+}
+
+export function drawHits(L: ReturnType<typeof legend>) {
+  const ok = (k: Layer) => visible[k] !== false && !locked[k];
+  let o = "";
+  const w = Math.max(16, 16 / app.view.k);
+  const P = (k: Layer, f: (p: MapPath) => boolean) => {
+    if (ok(k))
+      for (const p of app.map.paths)
+        if (f(p))
+          o += `<path data-t="path" data-id="${esc(p.id)}" d="${pathData(p.pts, p.closed)}" fill="${p.k == "area" ? "transparent" : "none"}" stroke="transparent" stroke-width="${Math.max(w, p.k == "river" ? p.w! : 0)}" pointer-events="${p.k == "area" ? "all" : "stroke"}"/>`;
+  };
+  P("geo", (p) => p.k == "area");
+  P("geo", (p) => p.k == "river");
+  P("border", (p) => p.k == "border");
+  P("line", (p) => p.k == "line");
+  const R = (t: ItemKind, id: string, b: Box | null, x?: string) => {
+    if (b)
+      o += `<rect data-t="${t}" data-id="${esc(id)}"${x || ""} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>`;
+  };
+  if (ok("lab")) for (const l of app.map.labels) R("lab", l.id, boxOf(labelText(l)));
+  if (ok("st")) for (const s of app.map.stations) R("st", s.id, stationBox(s), ' data-txt="1"');
+  if (ok("ico")) for (const i of app.map.icons) R("ico", i.id, iconBox(i));
+  if (ok("arr"))
+    for (const a of app.map.arrows)
+      o += `<circle data-t="arr" data-id="${esc(a.id)}" cx="${a.x}" cy="${a.y}" r="${Math.max(11, 11 / app.view.k)}" fill="transparent"/>`;
+  if (ok("st"))
+    for (const s of app.map.stations)
+      o += `<path data-t="st" data-id="${esc(s.id)}" d="${s.pts.length > 1 ? pathData(s.pts) : `M${s.pts[0][0]} ${s.pts[0][1]}h.01`}" fill="none" stroke="transparent" stroke-linecap="round" stroke-width="${Math.max(s.mk == "dot" ? 20 : 35, 22 / app.view.k)}" pointer-events="stroke"/>`;
+  if (L && ok("leg"))
+    R("leg", "leg", { x: app.map.legend.x, y: app.map.legend.y, w: app.map.legend.w, h: L.h });
+  $("#hits").innerHTML = o;
+  $("#hits").style.pointerEvents = app.tool == "sel" ? "" : "none";
+}
+
+export function drawOverlay() {
+  const z = 1 / app.view.k,
+    C = "var(--sel)";
+  let o = "";
+  for (const s of app.sel) {
+    const bx = (b: Box | null) => {
+      if (b)
+        o += `<rect x="${b.x - 5 * z}" y="${b.y - 5 * z}" width="${b.w + 10 * z}" height="${b.h + 10 * z}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
+    };
+    if (s.t == "leg") {
+      const L = legend(),
+        g = app.map.legend;
+      if (L) bx({ x: g.x, y: g.y, w: g.w, h: L.h });
+    }
+    if (s.t == "lab") {
+      const v = getItem(s);
+      if (v) bx(boxOf(labelText(v)));
+    }
+    if (s.t == "arr") {
+      const v = getItem(s);
+      if (v)
+        o += `<circle cx="${v.x}" cy="${v.y}" r="${13}" fill="none" stroke="${C}" stroke-width="${2 * z}"/>`;
+    }
+    if (s.t == "ico") {
+      const v = getItem(s);
+      if (v) bx(iconBox(v));
+    }
+    if (s.t == "st") {
+      const v = getItem(s);
+      if (!v) continue;
+      bx(stationBox(v));
+      const k = markerBox(v);
+      o += `<rect x="${k.l - 3}" y="${k.t - 3}" width="${k.r - k.l + 6}" height="${k.b - k.t + 6}" rx="${(k.b - k.t + 6) / 2}" fill="none" stroke="${C}" stroke-width="${2 * z}"/>`;
+      if (v.pts.length > 1 && app.sel.length == 1)
+        v.pts.forEach(
+          (p, i) =>
+            (o += `<circle data-dot="${i}" cx="${p[0]}" cy="${p[1]}" r="${8 * z}" fill="#fff" stroke="${C}" stroke-width="${2 * z}" style="cursor:move"/>`),
+        );
+    }
+    if (s.t == "path") {
+      const v = getItem(s);
+      if (!v) continue;
+      o += `<path d="${pathData(v.pts, v.closed)}" fill="none" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
+      if (app.sel.length == 1) {
+        for (const [i, j] of segsOf(v)) {
+          const a = v.pts[i],
+            b = v.pts[j];
+          if (Math.hypot(a[0] - b[0], a[1] - b[1]) * app.view.k > 46)
+            o += `<circle data-mid="${i}" cx="${(a[0] + b[0]) / 2}" cy="${(a[1] + b[1]) / 2}" r="${5 * z}" fill="${C}" stroke="#fff" stroke-width="${1.5 * z}" style="cursor:copy"><title>끌면 꼭짓점이 생겨요</title></circle>`;
+        }
+        v.pts.forEach((p, i) => {
+          const h = (i === app.vertex ? 7.5 : 6) * z;
+          o +=
+            `<rect data-v="${i}" x="${p[0] - h}" y="${p[1] - h}" width="${2 * h}" height="${2 * h}" rx="${2 * z}" fill="${i === app.vertex ? C : "#fff"}" stroke="${i === app.vertex ? "#fff" : C}" stroke-width="${2 * z}" style="cursor:move"/>` +
+            `<circle data-v="${i}" cx="${p[0]}" cy="${p[1]}" r="${13 * z}" fill="transparent" style="cursor:move"/>`;
+        });
+      }
+    }
+  }
+  for (const g of app.guides)
+    o += `<line x1="${g[0] - g[2] * 4000}" y1="${g[1] - g[3] * 4000}" x2="${g[0] + g[2] * 4000}" y2="${g[1] + g[3] * 4000}" stroke="${C}" stroke-width="${z}" stroke-dasharray="${5 * z}" pointer-events="none"/>`;
+  if (app.draft) {
+    const p = [...app.draft.pts, ...(app.ghost ? [app.ghost] : [])],
+      c =
+        app.draft.k == "line" ? lineOf(app.draft.line)?.color : app.draft.k == "river" ? app.draft.color : C;
+    o += `<path d="${pathData(p, app.draft.rect)}" fill="${app.draft.k == "area" ? "#0b5cff22" : "none"}" stroke="${c}" stroke-width="${app.draft.k == "line" ? lineOf(app.draft.line)?.w : app.draft.k == "river" ? 15 : 2.5 * z}" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/><path d="${pathData(p, app.draft.rect)}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
+    app.draft.pts.forEach(
+      (q) =>
+        (o += `<circle cx="${q[0]}" cy="${q[1]}" r="${5 * z}" fill="#fff" stroke="${C}" stroke-width="${2 * z}"/>`),
+    );
+  }
+  if (app.ghost && app.tool != "sel")
+    o += `<circle cx="${app.ghost[0]}" cy="${app.ghost[1]}" r="${(app.ghost.hit ? 9 : 5) * z}" fill="${app.ghost.hit ? "none" : C}" stroke="${C}" stroke-width="${2 * z}"/>`;
+  if (app.drag?.t == "box" && app.drag.b)
+    o += `<rect x="${app.drag.b.x}" y="${app.drag.b.y}" width="${app.drag.b.w}" height="${app.drag.b.h}" fill="#0b5cff22" stroke="${C}" stroke-width="${z}"/>`;
+  $("#over").innerHTML = o;
+  $("#over").style.pointerEvents = app.tool == "sel" ? "" : "none";
+}
