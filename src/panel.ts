@@ -1,5 +1,5 @@
 import type { Align, Line, MapPath, Point, Rider, Station } from "./types";
-import { type Order, linesOf, ordersAt, ordersOf, together } from "./bundle";
+import { type Order, cellsOf, linesOf, ordersAt, ordersOf, together } from "./bundle";
 import { $ } from "./dom";
 import { LINE_STYLES, chipStyle, iconKinds, iconLabel, isBuiltin } from "./icons";
 import { draw } from "./render";
@@ -119,26 +119,29 @@ function lineHtml(l: Line) {
 const lineChip = (l: Line) => `<i class="chip" style="background:${chipStyle(l)}"></i>${esc(l.ko)}`;
 
 /* 나란히 달리는 노선의 순서. 사이의 단추를 누르면 양옆이 바뀐다 */
+const orderRow = (what: string, lines: Line[]) =>
+  `<div class="ord">${lines
+    .map(
+      (l, i) =>
+        (i
+          ? `<button ${what} data-from="${esc(lines[i - 1].id)}" data-to="${esc(l.id)}" title="자리 바꾸기" aria-label="${esc(lines[i - 1].ko)}, ${esc(l.ko)} 자리 바꾸기">⇄</button>`
+          : "") + `<span>${lineChip(l)}</span>`,
+    )
+    .join("")}</div>`;
+
+const ORDER_NOTE = `<p class="n">왼쪽이나 위에 있는 노선부터예요. ⇄를 누르면 양옆 노선의 자리가 바뀌어요.</p>`;
+
 const ordersHtml = (O: Order[]) =>
   O.length
-    ? `<h3>나란한 노선 순서</h3>${O.map(
-        ({ c, lines }) =>
-          `<div class="ord">${lines
-            .map(
-              (l, i) =>
-                (i
-                  ? `<button data-swap="${c}" data-from="${esc(lines[i - 1].id)}" data-to="${esc(l.id)}" title="자리 바꾸기" aria-label="${esc(lines[i - 1].ko)}, ${esc(l.ko)} 자리 바꾸기">⇄</button>`
-                  : "") + `<span>${lineChip(l)}</span>`,
-            )
-            .join("")}</div>`,
-      ).join("")}<p class="n">왼쪽이나 위에 있는 노선부터예요. ⇄를 누르면 양옆 노선의 자리가 바뀌어요.</p>`
+    ? `<h3>나란한 노선 순서</h3>${O.map(({ c, lines }) => orderRow(`data-swap="${c}"`, lines)).join("")}${ORDER_NOTE}`
     : "";
 
 /* 지나는 노선이 여럿일 때: 순서와, 서지 않고 지나치는 노선 */
 function stopsHtml(s: Station) {
   const L = linesOf(s);
   if (L.length < 2) return "";
-  return `${ordersHtml(ordersAt(s))}<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${!s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
+  const C = cellsOf(s);
+  return `${ordersHtml(ordersAt(s))}${C.length > 1 ? `<h3>칸 순서</h3>${orderRow("data-cell", C)}${ORDER_NOTE}` : ""}<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${!s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
 }
 
 function vertexFields(o: MapPath) {

@@ -42,7 +42,19 @@ export interface Corridor {
   off: Map<string, number>;
   pieces: Piece[];
 }
+/** 환승 캡슐의 칸 하나와 거기 들어가는 노선. */
+interface Cell {
+  l: Line;
+  p: Vec;
+  r: number;
+}
+/** 역 하나의 칸들. free이면 순서를 역에서 직접 정할 수 있다. */
+interface Seats {
+  free: boolean;
+  list: Cell[];
+}
 interface Layout {
+  cells: Map<Station, Seats>;
   key: unknown[];
   shown: Map<MapPath, MapPath>;
   orig: Map<MapPath, MapPath>;
@@ -80,6 +92,9 @@ function once<T>(m: Map<Station, T>, s: Station, f: (s: Station) => T): T {
   return v;
 }
 
+/* 점 하나로 된 환승 캡슐 */
+const isHub = (s: Station) => s.mk == "cap" && s.pts.length == 1;
+
 function keyOf(old?: unknown[]): unknown[] | null {
   const k: unknown[] = [];
   let n = 0,
@@ -95,6 +110,10 @@ function keyOf(old?: unknown[]): unknown[] | null {
     if (q.k != "line") continue;
     if (!put(q) || !put(q.line) || !put(q.closed) || !put(q.side) || !put(q.pts.length)) return null;
     for (const p of q.pts) if (!put(p[0]) || !put(p[1]) || !put(p[2] || 0)) return null;
+  }
+  for (const s of app.map.stations) {
+    if (!isHub(s)) continue;
+    if (!put(s) || !put(s.pts[0][0]) || !put(s.pts[0][1]) || !put(s.skip) || !put(s.ord)) return null;
   }
   return old ? (same && n == old.length ? old : null) : k;
 }
@@ -131,6 +150,7 @@ function compute(): Layout {
       paths: [],
       at: new Map(),
       corridors: [],
+      cells: new Map(),
     },
     segs: Seg[] = [],
     own = new Map<MapPath, Seg[]>(),
@@ -193,10 +213,11 @@ function compute(): Layout {
         });
     }
   });
-  const side = sidesOf(pieces, own),
+  const hubs = app.map.stations.filter(isHub),
+    side = sidesOf(pieces, own),
     groups = new Map<number, Seg[]>(),
     index = new Map(segs.map((s, i) => [s, i]));
-  if (!side.size) return lay;
+  if (!side.size && !hubs.length) return lay;
   for (const p of side.keys()) root[find(index.get(p.B)!)] = find(index.get(p.A)!);
   segs.forEach((s, i) => groups.set(find(i), [...(groups.get(find(i)) || []), s]));
   const offset = new Map<Seg, number>();
@@ -211,8 +232,39 @@ function compute(): Layout {
       lay.at.get(s.q)!.set(s.i, c);
     }
   }
+  /* 노선이 만나는 역마다 칸을 정하고, 칸에 맞게 노선을 옮긴다 */
+  const ends = new Map<MapPath, Map<number, Vec>>(),
+    fixed = new Set<number>(),
+    run: Runs = {
+      seg: (h) => own.get(h.q)?.find((s) => s.i == h.i),
+      off: (s) => offset.get(s) || 0,
+      len: (s) => groups.get(find(index.get(s)!))!.reduce((a, x) => a + x.len, 0),
+      stuck: (s) => lay.at.get(s.q)?.has(s.i) || fixed.has(find(index.get(s)!)),
+      pin: (s, o) => {
+        const g = find(index.get(s)!);
+        fixed.add(g);
+        for (const x of groups.get(g)!) offset.set(x, dot(x.u, s.u) > 0 ? o : -o);
+      },
+    };
+  for (const s of hubs) {
+    const c = seat(s, lay, run);
+    if (!c) continue;
+    lay.cells.set(s, c);
+    /* 여기서 끝나는 선은 제 칸에서 끝난다 */
+    for (const { l, p } of c.list)
+      for (const q of lay.paths)
+        if (q.line == l.id && !q.closed)
+          for (const i of [0, q.pts.length - 1])
+            if (gap(q.pts[i], s.pts[0]) < 1.5) {
+              if (!ends.has(q)) ends.set(q, new Map());
+              ends.get(q)!.set(i, p);
+            }
+  }
   for (const q of lay.paths) {
-    const s = spread(q, own, offset);
+    let s = spread(q, own, offset);
+    const e = ends.get(q);
+    if (e && [...e].some(([i, p]) => gap(p, (s || q).pts[i]) > 0.05))
+      s = { ...q, pts: (s || q).pts.map((v, i) => (e.has(i) ? [...e.get(i)!] : v)) };
     if (!s) continue;
     lay.shown.set(q, s);
     lay.orig.set(s, q);
@@ -333,6 +385,147 @@ function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>): Corridor 
     off: new Map([...slot].map(([id, s]) => [id, pos[s] - zero])),
     pieces,
   };
+}
+
+interface Runs {
+  seg(h: Hit): Seg | undefined;
+  /** 구간이 오른쪽으로 비킨 만큼 */
+  off(s: Seg): number;
+  /** 그 구간이 속한 곧은 길 전체의 길이 */
+  len(s: Seg): number;
+  /** 이미 자리가 정해져 더 옮길 수 없는지 */
+  stuck(s: Seg): boolean;
+  pin(s: Seg, o: number): void;
+}
+
+/* 역에 칸을 놓는다. 노선이 오는 쪽 순서대로 한 줄로 놓고, 노선이 제 칸을 지나도록 옮긴다 */
+function seat(s: Station, lay: Layout, run: Runs): Seats | null {
+  const M: Vec = [s.pts[0][0], s.pts[0][1]],
+    by = new Map<string, Hit[]>();
+  for (const h of hostsOf(M, app.map, 4)) by.set(h.q.line!, [...(by.get(h.q.line!) || []), h]);
+  const here = app.map.lines.flatMap((l) => {
+      const H = by.get(l.id)?.filter((h, _, a) => h.d < a[0].d + 1);
+      if (!H) return [];
+      const round = H.some((h) => h.v != null),
+        segs = H.flatMap((h) => run.seg(h) ?? []),
+        /* 여기서 뻗어 나가는 방향들 */
+        rays = segs.flatMap((g): Vec[] => [
+          ...(gap(g.b, M) > 10 ? [g.u] : []),
+          ...(gap(g.a, M) > 10 ? [[-g.u[0], -g.u[1]] as Vec] : []),
+        ]);
+      return segs.length ? [{ l, segs, rays, round }] : [];
+    }),
+    on = here.filter((x) => !s.skip?.includes(x.l.id)),
+    L = on.length ? on : here;
+  if (L.length < 2) return null;
+
+  /* 나란히 지나는 노선이 있으면 그 줄에, 없으면 노선들을 가장 바로 받는 쪽에 맞춘다 */
+  const count = new Map<Corridor, number>();
+  for (const x of L)
+    for (const c of new Set(x.segs.flatMap((g) => lay.at.get(g.q)?.get(g.i) ?? [])))
+      count.set(c, (count.get(c) || 0) + 1);
+  const [road] = [...count].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])[0] || [];
+  if (L.some((x) => x.round) && count.size) return null;
+  const facing = (a: Vec) => L.reduce((t, x) => t + Math.abs(cross(x.segs[0].u, a)), 0),
+    axis: Vec = road ? right(road.u) : facing([0, 1]) > facing([1, 0]) + 0.01 ? [0, 1] : [1, 0],
+    lines = L.map((x) => {
+      const slant = x.segs.filter((g) => Math.abs(cross(g.u, axis)) > 0.35);
+      return {
+        ...x,
+        slant,
+        main: !!road && x.segs.some((g) => lay.at.get(g.q)?.get(g.i) === road),
+        stuck: x.round || slant.some(run.stuck),
+        /* 줄의 어느 쪽에서 오는지 */
+        from: x.rays.length ? x.rays.reduce((t, u) => t + dot(u, axis), 0) / x.rays.length : 0,
+        through: x.rays.length > 1,
+      };
+    }),
+    /* 줄과 나란한 노선이 비켜나 있으면 줄도 그 위로 */
+    flat = lines.find((x) => !x.slant.length && Math.abs(run.off(x.segs[0])) > 0.1),
+    base = flat ? along(M, right(flat.segs[0].u), run.off(flat.segs[0])) : M;
+  type Seat = (typeof lines)[number];
+  /* 지금 이 노선이 줄을 가로지르는 자리 */
+  const where = (x: Seat) => {
+      const g = x.slant[0];
+      if (!g) return 0;
+      const p = x.round ? M : along(M, right(g.u), run.off(g)),
+        c = intersect(base, axis, p, g.u);
+      return c ? dot(sub(c, base), axis) : 0;
+    },
+    at = new Map<Seat, number>();
+  let order: Seat[],
+    step = 20;
+  if (road) {
+    const mid = lines.filter((x) => x.main).sort((a, b) => where(a) - where(b)),
+      rest = lines.filter((x) => !x.main).sort((a, b) => a.from - b.from);
+    for (const x of mid) at.set(x, where(x));
+    mid.forEach((x, i) => i && (step = Math.min(step, at.get(x)! - at.get(mid[i - 1])!)));
+    if (step < 2) return null;
+    order = [...rest.filter((x) => x.from < -0.2), ...mid, ...rest.filter((x) => x.from >= -0.2)];
+  } else {
+    /* 줄의 같은 편에서 들어오는 방향끼리 견주어, 선이 덜 엇갈리는 쪽으로 */
+    const up = right(axis),
+      half = (u: Vec) => (Math.abs(dot(u, up)) < 0.1 ? 0 : Math.sign(dot(u, up))),
+      after = (a: Seat, b: Seat) =>
+        a.rays.reduce(
+          (t, u) =>
+            t +
+            (half(u)
+              ? b.rays.reduce((k, v) => {
+                  const d = half(u) == half(v) ? dot(u, axis) - dot(v, axis) : 0;
+                  return k + (Math.abs(d) > 0.05 ? Math.sign(d) : 0);
+                }, 0)
+              : Math.sign(dot(u, axis)) / 2),
+          0,
+        ),
+      score = new Map(
+        lines.map((x) => [x, lines.reduce((t, y) => t + (x === y ? 0 : after(x, y) - after(y, x)), 0)]),
+      ),
+      rank = (x: Seat) => (s.ord ? s.ord.indexOf(x.l.id) : -1);
+    /* 가로질러 지나가는 노선은 끝에 */
+    order = [...lines].sort(
+      (a, b) =>
+        (rank(a) >= 0 && rank(b) >= 0 ? rank(a) - rank(b) : 0) ||
+        score.get(a)! - score.get(b)! ||
+        Number(!a.slant.length) - Number(!b.slant.length),
+    );
+    /* 옮길 수 없는 노선, 지나가는 노선, 긴 노선 순으로 제자리에 둔다 */
+    const keep = [...lines].sort(
+      (a, b) =>
+        Number(b.stuck) - Number(a.stuck) ||
+        Number(!!b.slant.length) - Number(!!a.slant.length) ||
+        Number(b.through) - Number(a.through) ||
+        run.len(b.segs[0]) - run.len(a.segs[0]),
+    )[0];
+    at.set(keep, where(keep));
+  }
+  const place = (x: Seat, near: number, dir: 1 | -1) => {
+      const want = near + dir * step,
+        now = where(x);
+      /* 못 옮기는 노선은 겹치지만 않으면 지금 지나는 자리에 칸을 둔다 */
+      at.set(
+        x,
+        x.stuck && x.slant.length && (now - near) * dir > step * 0.8 && Math.abs(now - near) < 60
+          ? now
+          : want,
+      );
+    },
+    first = order.findIndex((x) => at.has(x)),
+    last = first + at.size - 1;
+  for (let i = first - 1; i >= 0; i--) place(order[i], at.get(order[i + 1])!, -1);
+  for (let i = last + 1; i < order.length; i++) place(order[i], at.get(order[i - 1])!, 1);
+
+  const list = order.map((x): Cell => {
+    const t = at.get(x)!,
+      p = along(base, axis, t);
+    if (x.slant.length && !x.stuck) for (const g of x.slant) run.pin(g, dot(sub(p, M), right(g.u)));
+    /* 줄과 조금 어긋난 노선은 줄 대신 그 노선 위에 */
+    const u = x.slant.length ? null : x.segs[0].u,
+      k = u && dot(u, axis);
+    const c = u && k ? along(base, u, t / k) : p;
+    return { l: x.l, p: [round1(c[0]), round1(c[1])], r: step < 20 ? step / 2 - 1.5 : 9 };
+  });
+  return { free: !road, list };
 }
 
 /* 구간마다 정해진 만큼 비킨 선. 비킬 것이 없으면 null */
@@ -502,6 +695,8 @@ function findDots(s: Station): Dot[] {
       rest = on[i].filter((x) => !on.some((o, j) => j != i && o.length == 1 && o[0].l == x.l)),
       S = rest.length ? rest : on[i],
       one = (x: Spot, at = x.p, r = 9): Dot => ({ p: at, c: [x.l.color], r, i });
+    const seats = s.pts.length == 1 && layout().cells.get(s);
+    if (seats) return seats.list.map(({ l, p, r }) => ({ p, c: [l.color], r, i }));
     if (S.length < 2) return S.length ? [one(S[0])] : [{ p, c: [], r: 9, i }];
     const main = sideBySide(S);
     if (main) {
@@ -595,6 +790,17 @@ export function ordersAt(s: Station): Order[] {
     C = new Set(H.flatMap((h) => at.get(h.q)?.get(h.i) ?? [])),
     ids = new Set(H.map((h) => h.q.line!));
   return ordersIn(C, () => ids);
+}
+
+/** 엇갈려 만나는 노선들의 칸 순서. 역에서 바로 바꿀 수 있을 때만. */
+export function cellsOf(s: Station): Line[] {
+  const c = layout().cells.get(s);
+  return c?.free ? c.list.map((x) => x.l) : [];
+}
+
+/** 역에서 이웃한 두 칸을 바꾼다. */
+export function swapCells(s: Station, a: string, b: string) {
+  s.ord = cellsOf(s).map((l) => (l.id == a ? b : l.id == b ? a : l.id));
 }
 
 /** 역을 지나는 모든 노선. */

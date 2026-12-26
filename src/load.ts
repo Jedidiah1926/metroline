@@ -246,6 +246,10 @@ export function parseMap(raw: unknown): MetroMap {
       closed: !!p.closed,
       ...sides(p.side),
     }));
+  const lineIds = (k: "skip" | "ord", v: unknown) => {
+    const L = Array.isArray(v) ? v.filter((l) => M.lines.some((x) => x.id === l)) : [];
+    return L.length ? { [k]: [...new Set(L)] as string[] } : {};
+  };
   M.stations = o.stations
     .filter((x: Raw) => x.pts?.length)
     .map((x: Raw) => ({
@@ -263,9 +267,8 @@ export function parseMap(raw: unknown): MetroMap {
       dy: numOr(x.dy, 0),
       bold: !!x.bold,
       ic: Array.isArray(x.ic) ? [...new Set(x.ic)].filter(kind) : [],
-      ...(Array.isArray(x.skip) && x.skip.length
-        ? { skip: x.skip.filter((l: unknown) => M.lines.some((k) => k.id === l)) }
-        : {}),
+      ...lineIds("skip", x.skip),
+      ...lineIds("ord", x.ord),
     }));
   M.arrows = (o.arrows || []).map((a: Raw) => ({
     id: s(a.id) || uid(),

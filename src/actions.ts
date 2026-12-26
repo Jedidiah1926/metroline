@@ -1,7 +1,7 @@
 import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
-import { linesOf, swapLines } from "./bundle";
+import { linesOf, swapCells, swapLines } from "./bundle";
 import { ICONS, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { closePop, openPop } from "./popup";
@@ -212,6 +212,15 @@ document.addEventListener("click", (e) => {
     (item as unknown as Record<string, unknown>)[k] = v;
     /* 표시가 커져 이름을 가리면 비켜 놓는다 */
     if (k == "mk" && v != "dot") tidyName(item as Station, true);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-cell]"))) {
+    const s = onlySelected("st");
+    if (!s) return;
+    commit();
+    swapCells(s, b.dataset.from!, b.dataset.to!);
     refresh();
     scheduleSave();
     return;
