@@ -1,4 +1,17 @@
-import type { Arrow, Icon, Label, Layer, Line, MapPath, PathKind, Station, Tool, Vec } from "./types";
+import type {
+  Arrow,
+  Icon,
+  Label,
+  Layer,
+  Line,
+  MapPath,
+  PathKind,
+  Point,
+  SnapPoint,
+  Station,
+  Tool,
+  Vec,
+} from "./types";
 import { $, svg } from "./dom";
 import { hostsOf, insidePolygon } from "./geometry";
 import { ICONS, isBuiltin } from "./icons";
@@ -6,9 +19,9 @@ import { drawToolStrip, refresh } from "./panel";
 import { select } from "./pointer";
 import { drawOverlay, legend } from "./render";
 import { snapDraw, snapStation } from "./snap";
+import { NEW_NAME, crossingOf, linesAt, linkCrossings, linkPath, snapStop, tidyName } from "./stations";
 import { app, commit, lineOf, locked, pathOf, visible } from "./state";
 import { scheduleSave } from "./storage";
-import { placeName } from "./text";
 import { toast } from "./toast";
 import { PALETTE, clone, point, uid } from "./util";
 import { toMap } from "./view";
@@ -43,7 +56,7 @@ $("#rail").onclick = (e) => {
 export const HINT: Partial<Record<Tool, string>> = {
   hand: "끌어서 화면을 움직여요",
   line: "눌러서 꼭짓점을 찍고, 마지막 점을 한 번 더 누르면 끝나요. 첫 점을 누르면 순환선이 돼요",
-  st: "노선 위를 누르면 역이 노선에 붙어요",
+  st: "노선 위를 누르면 역이 노선에 붙고, 노선이 만나는 곳이면 환승역이 돼요",
   arr: "노선 위를 누르면 화살표가 생겨요. 같은 화살표를 다시 누르면 반대로 돌아요",
   area: "끌면 사각형, 눌러서 찍으면 자유로운 모양이 돼요",
   river: "눌러서 강줄기를 이어요. 마지막 점을 한 번 더 누르면 끝나요",
@@ -86,13 +99,21 @@ export function setTool(t: Tool) {
 const isDrawTool = (t: Tool): t is PathKind & Tool =>
   t == "line" || t == "river" || t == "border" || t == "area";
 
+/* 노선이 만나는 곳에 붙을 때는 다른 모양으로 알려 준다 */
+function stopGhost(p: Vec, free: boolean): SnapPoint {
+  const q = snapStop(p, free);
+  return linesAt(q) > 1 ? Object.assign(q as Point, { hit: true }) : q;
+}
+
 export function hoverTool(e: PointerEvent) {
   const p = toMap(e.clientX, e.clientY);
   app.ghost = isDrawTool(app.tool)
     ? snapDraw(p, app.tool, e.shiftKey)
-    : app.tool == "st" || app.tool == "arr"
-      ? snapStation(p)
-      : null;
+    : app.tool == "st"
+      ? stopGhost(p, e.shiftKey)
+      : app.tool == "arr"
+        ? snapStation(p)
+        : null;
   drawOverlay();
 }
 
@@ -114,7 +135,9 @@ export function addPath(o: Pick<MapPath, "k" | "line" | "pts" | "closed">) {
       p.name = "호수";
     }
   }
+  const was = app.map.stations.filter(crossingOf);
   app.map.paths.push(p);
+  if (p.k == "line") linkPath(p, was);
   app.tool = "sel";
   svg.style.cursor = "default";
   select({ t: "path", id: p.id });
@@ -145,8 +168,10 @@ export function finishDraft(quiet?: boolean) {
   if (d.ext) {
     const q = pathOf(d.ext);
     if (q) {
+      const was = app.map.stations.filter(crossingOf);
       q.pts = d.rev ? P.reverse() : P;
       q.closed = !!d.closed;
+      if (q.k == "line") linkPath(q, was);
       const t = app.tool;
       select({ t: "path", id: q.id });
       app.tool = quiet ? t : "sel";
@@ -204,15 +229,23 @@ export function clickTool(p: Vec, e: PointerEvent) {
     return;
   }
   if (app.tool == "st") {
-    commit();
-    const q = snapStation(p, e.shiftKey),
-      h = hostsOf(q, app.map, 4),
-      n = new Set(h.map((x) => x.q.line)).size,
+    const q = snapStop(p, e.shiftKey),
+      /* 이미 역이 있는 자리면 겹쳐 놓지 않고 그 역을 고른다 */
+      old = app.map.stations.find((s) => s.pts.some((v) => Math.hypot(v[0] - q[0], v[1] - q[1]) < 8));
+    if (!old || crossingOf(old)) commit();
+    if (old) {
+      if (linkCrossings([old])) toast("환승역으로 바꿨어요");
+      select({ t: "st", id: old.id });
+      refresh();
+      scheduleSave();
+      return;
+    }
+    const n = linesAt(q),
       s: Station = {
         id: uid(),
         pts: [q],
         mk: n > 1 ? "ring" : "dot",
-        ko: "새 역",
+        ko: NEW_NAME,
         en: "New station",
         koSub: "",
         enSub: "",
@@ -222,10 +255,8 @@ export function clickTool(p: Vec, e: PointerEvent) {
         dx: 0,
         dy: 0,
       };
-    let d = "e";
-    if (h[0] && Math.abs(Math.cos(h[0].ang)) > Math.abs(Math.sin(h[0].ang)) * 1.5) d = "s";
-    placeName(s, d);
     app.map.stations.push(s);
+    tidyName(s);
     select({ t: "st", id: s.id });
     refresh();
     scheduleSave();

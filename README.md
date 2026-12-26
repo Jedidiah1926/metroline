@@ -16,6 +16,7 @@ npm run check   # 타입과 코드 모양을 검사합니다
 | `types.ts` | 지도 데이터의 모양 |
 | `state.ts` | 화면이 함께 쓰는 상태, 되돌리기 |
 | `geometry.ts`, `snap.ts`, `riders.ts` | 곡선 계산, 맞춤, 노선을 따라 움직이는 역 |
+| `stations.ts` | 환승역 만들기, 이름 자리 잡기 |
 | `render.ts`, `text.ts`, `icons.ts` | 지도 그리기 |
 | `pointer.ts`, `keyboard.ts`, `tools.ts`, `edit.ts` | 마우스·터치·키보드 조작 |
 | `panel.ts`, `actions.ts`, `popup.ts`, `mapmenu.ts` | 오른쪽 패널과 메뉴 |

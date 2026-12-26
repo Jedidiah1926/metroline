@@ -5,7 +5,6 @@ import { reattach, removeVertex, ride, riders, twins } from "./riders";
 import { COLLECTIONS, app, commit, getItem, lineOf, onlySelected, pathOf } from "./state";
 import { scheduleSave } from "./storage";
 import { placeName } from "./text";
-import { toast } from "./toast";
 import { clone, uid } from "./util";
 
 export function removeSelected() {
@@ -63,25 +62,6 @@ export function duplicate() {
   });
   refresh();
   scheduleSave();
-}
-
-export function merge() {
-  const S = app.sel.flatMap((s) => (s.t == "st" ? (getItem(s) ?? []) : []));
-  if (S.length < 2) return;
-  commit();
-  const a = S[0];
-  const o = [a.pts[0][0] + a.dx, a.pts[0][1] + a.dy];
-  a.pts = S.flatMap((s) => s.pts).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  a.dx = o[0] - a.pts[0][0];
-  a.dy = o[1] - a.pts[0][1];
-  a.mk = "cap";
-  a.bold = true;
-  a.ic = [...new Set(S.flatMap((s) => s.ic || []))];
-  app.map.stations = app.map.stations.filter((s) => s == a || !S.includes(s));
-  app.sel = [{ t: "st", id: a.id }];
-  refresh();
-  scheduleSave();
-  toast("환승역으로 묶었어요");
 }
 
 export function split() {
