@@ -55,11 +55,50 @@ export function corner(pts: Point[], i: number, closed?: boolean) {
   };
 }
 
+interface Shape {
+  /** 계산할 때의 꼭짓점과 닫힘 여부 */
+  key: number[];
+  corners: ReturnType<typeof corner>[];
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+const shapes = new WeakMap<MapPath, Shape>();
+
+/* 역마다 모든 노선을 살피므로 모서리와 범위를 기억해 둔다. 꼭짓점은 제자리에서 바뀌므로 매번 비교한다 */
+function shapeOf(q: MapPath): Shape {
+  const P = q.pts,
+    old = shapes.get(q),
+    closed = q.closed ? 1 : 0;
+  if (old && old.key.length == P.length * 3 + 1 && old.key[P.length * 3] == closed) {
+    let i = 0;
+    while (
+      i < P.length &&
+      old.key[i * 3] == P[i][0] &&
+      old.key[i * 3 + 1] == P[i][1] &&
+      old.key[i * 3 + 2] == (P[i][2] || 0)
+    )
+      i++;
+    if (i == P.length) return old;
+  }
+  const s: Shape = {
+    key: [...P.flatMap((v) => [v[0], v[1], v[2] || 0]), closed],
+    corners: P.map((_, i) => corner(P, i, q.closed)),
+    x0: Math.min(...P.map((v) => v[0])),
+    y0: Math.min(...P.map((v) => v[1])),
+    x1: Math.max(...P.map((v) => v[0])),
+    y1: Math.max(...P.map((v) => v[1])),
+  };
+  shapes.set(q, s);
+  return s;
+}
+
 /* 점 p에서 가장 가까운 곳을 구간과 호마다 하나씩. i·j·t는 꺾은선 기준, v·u는 호 기준 */
 function curveHits(q: MapPath, p: Point | Vec): Hit[] {
   const P = q.pts,
     n = P.length,
-    K = P.map((_, i) => corner(P, i, q.closed)),
+    K = shapeOf(q).corners,
     r: Hit[] = [],
     raw = (i: number, j: number, h: Vec) => {
       const a = P[i],
@@ -133,8 +172,14 @@ export function hostsOf(
   f?: (q: MapPath) => boolean,
 ): Hit[] {
   const r: Hit[] = [];
-  for (const q of m.paths)
-    if (f ? f(q) : q.k == "line") for (const h of curveHits(q, p)) if (h.d <= tol) r.push(h);
+  for (const q of m.paths) {
+    if (f ? !f(q) : q.k != "line") continue;
+    /* 둥근 모서리는 꼭짓점들의 범위를 벗어나지 않는다. 1은 반올림 여유 */
+    const s = shapeOf(q),
+      far = tol + 1;
+    if (p[0] < s.x0 - far || p[0] > s.x1 + far || p[1] < s.y0 - far || p[1] > s.y1 + far) continue;
+    for (const h of curveHits(q, p)) if (h.d <= tol) r.push(h);
+  }
   return r.sort((a, b) => a.d - b.d);
 }
 
