@@ -190,6 +190,10 @@ export function parseMap(raw: unknown): MetroMap {
       all.includes(v as T) ? (v as T) : or,
     al = (a: unknown) => oneOf<Align>(a, ["start", "middle", "end"], "start"),
     s = (v: unknown) => (v == null ? "" : String(v));
+  const sides = (v: unknown): Pick<MapPath, "side"> => {
+    const L = Object.entries((v as Record<string, unknown>) || {}).filter(([, x]) => x === 1 || x === -1);
+    return L.length ? { side: Object.fromEntries(L) as Record<string, number> } : {};
+  };
   const M: MetroMap = {
     ...blank(),
     name: s(o.name) || "노선도",
@@ -240,6 +244,7 @@ export function parseMap(raw: unknown): MetroMap {
       w: numOr(p.w, 15),
       pts: p.pts.map(pt),
       closed: !!p.closed,
+      ...sides(p.side),
     }));
   M.stations = o.stations
     .filter((x: Raw) => x.pts?.length)
@@ -258,6 +263,9 @@ export function parseMap(raw: unknown): MetroMap {
       dy: numOr(x.dy, 0),
       bold: !!x.bold,
       ic: Array.isArray(x.ic) ? [...new Set(x.ic)].filter(kind) : [],
+      ...(Array.isArray(x.skip) && x.skip.length
+        ? { skip: x.skip.filter((l: unknown) => M.lines.some((k) => k.id === l)) }
+        : {}),
     }));
   M.arrows = (o.arrows || []).map((a: Raw) => ({
     id: s(a.id) || uid(),

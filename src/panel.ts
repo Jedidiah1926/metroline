@@ -1,4 +1,5 @@
-import type { Align, Line, MapPath, Point, Rider } from "./types";
+import type { Align, Line, MapPath, Point, Rider, Station } from "./types";
+import { type Order, linesOf, ordersAt, ordersOf, together } from "./bundle";
 import { $ } from "./dom";
 import { LINE_STYLES, chipStyle, iconKinds, iconLabel, isBuiltin } from "./icons";
 import { draw } from "./render";
@@ -19,7 +20,7 @@ import {
 } from "./state";
 import { crossingOf, transferPlan } from "./stations";
 import { scheduleSave } from "./storage";
-import { HINT } from "./tools";
+import { HINT, addAlong } from "./tools";
 import { PALETTE, esc, round1 } from "./util";
 
 const field = (k: string, l: string, v: unknown, ty = "text", x = "") =>
@@ -74,8 +75,7 @@ function propsHtml() {
    ["dot", "작은 점"],
    ["ring", "고리"],
    ["cap", "환승 캡슐"],
- ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">흰 점을 끌어 각 노선 위에 놓으면 노선 색이 자동으로 들어가요.</p>` : ""}
- <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+ ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요.</p>` : ""}${stopsHtml(o)} <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
   }
   if (s.t == "lab") {
     const o = getItem(s)!;
@@ -102,13 +102,43 @@ function propsHtml() {
   const o = getItem(s)!;
   if (o.k == "line") {
     const l = lineOf(o.line)!;
-    return `<h2>${esc(l.ko)} 구간</h2>${vertexFields(o)}<label class="f">속한 노선<select id="f-line" data-f="line">${app.map.lines.map((x) => `<option value="${esc(x.id)}" ${x.id == o.line ? "selected" : ""}>${esc(x.ko)}</option>`).join("")}</select></label>${checkField("closed", "순환선으로 닫기", o.closed)}<div class="bs">${button("par", "나란히 복제")}${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
+    return `<h2>${esc(l.ko)} 구간</h2>${vertexFields(o)}${ordersHtml(ordersOf(o))}<label class="f">속한 노선<select id="f-line" data-f="line">${app.map.lines.map((x) => `<option value="${esc(x.id)}" ${x.id == o.line ? "selected" : ""}>${esc(x.ko)}</option>`).join("")}</select></label><label class="f">이 길을 함께 달릴 노선<select id="f-along"><option value="">고르면 나란히 그려요</option>${app.map.lines
+      .filter((x) => x.id != o.line)
+      .map((x) => `<option value="${esc(x.id)}">${esc(x.ko)}</option>`)
+      .join(
+        "",
+      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
   }
   return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
 }
 
 function lineHtml(l: Line) {
   return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${checkField("leg", "범례에 넣기", l.leg)}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+}
+
+const lineChip = (l: Line) => `<i class="chip" style="background:${chipStyle(l)}"></i>${esc(l.ko)}`;
+
+/* 나란히 달리는 노선의 순서. 사이의 단추를 누르면 양옆이 바뀐다 */
+const ordersHtml = (O: Order[]) =>
+  O.length
+    ? `<h3>나란한 노선 순서</h3>${O.map(
+        ({ c, lines }) =>
+          `<div class="ord">${lines
+            .map(
+              (l, i) =>
+                (i
+                  ? `<button data-swap="${c}" data-from="${esc(lines[i - 1].id)}" data-to="${esc(l.id)}" title="자리 바꾸기" aria-label="${esc(lines[i - 1].ko)}, ${esc(l.ko)} 자리 바꾸기">⇄</button>`
+                  : "") + `<span>${lineChip(l)}</span>`,
+            )
+            .join("")}</div>`,
+      ).join("")}<p class="n">왼쪽이나 위에 있는 노선부터예요. ⇄를 누르면 양옆 노선의 자리가 바뀌어요.</p>`
+    : "";
+
+/* 지나는 노선이 여럿일 때: 순서와, 서지 않고 지나치는 노선 */
+function stopsHtml(s: Station) {
+  const L = linesOf(s);
+  if (L.length < 2) return "";
+  return `${ordersHtml(ordersAt(s))}<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${!s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
 }
 
 function vertexFields(o: MapPath) {
@@ -237,10 +267,24 @@ $("#body").addEventListener("input", (e) => {
   if (path && k == "r") {
     const o = path,
       v = Number(i.value);
-    (app.vertex != null ? [o.pts[app.vertex]] : o.pts).forEach((p) => {
-      if (v) p[2] = v;
-      else p.length = 2 as Point["length"];
-    });
+    const only = app.vertex;
+    o.pts
+      .flatMap((p, i) =>
+        only != null && i != only
+          ? []
+          : /* 함께 달리는 노선은 모서리도 같이 굽는다 */
+            [
+              p,
+              ...twins(o, p).flatMap(([id, j]) => {
+                const q = pathOf(id)!;
+                return q !== o && q.k == "line" && together(o, i, q, j) ? [q.pts[j]] : [];
+              }),
+            ],
+      )
+      .forEach((p) => {
+        if (v) p[2] = v;
+        else p.length = 2 as Point["length"];
+      });
     ride(editR);
   } else if (path && app.vertex != null && (k == "vx" || k == "vy")) {
     const o = path,
@@ -269,6 +313,11 @@ $("#body").addEventListener("input", (e) => {
 $("#body").addEventListener("change", (e) => {
   const i = e.target as HTMLInputElement | HTMLSelectElement;
   if (["checkbox", "range", "color", "select-one"].includes(i.type)) editing = false;
+  if (i.id == "f-along" && i.value) {
+    const p = onlySelected("path");
+    if (p) addAlong(p, i.value);
+    return;
+  }
   if (i.dataset.f == "line") {
     app.lineId = i.value;
     drawPanel();

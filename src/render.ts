@@ -1,5 +1,6 @@
-import type { Box, ItemKind, Layer, MapPath, Point, TextRun } from "./types";
+import type { Box, ItemKind, Layer, MapPath, Point, Station, TextRun, Vec } from "./types";
 import { $ } from "./dom";
+import { arrowSpot, capDots, markerPts, shownPath, steady } from "./bundle";
 import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, lineSvg } from "./icons";
 import { app, getItem, lineOf, locked, visible } from "./state";
@@ -33,10 +34,22 @@ export function legend(): { o: string; T: TextRun[]; h: number } | null {
   return { o, T, h };
 }
 
-function dotCol(p: Point) {
-  const c = [...new Set(hostsOf(p, app.map, 4).map((h) => h.q.line))];
-  return c.length == 1 ? lineOf(c[0])!.color : null;
+/* 색이 둘 이상이면 부채꼴로 나눈다 */
+function dotSvg([x, y]: Vec, c: string[], r: number) {
+  if (c.length < 2) return `<circle cx="${x}" cy="${y}" r="${r}" fill="${c[0] || "#000"}"/>`;
+  const at = (i: number) => {
+    const a = (i / c.length) * 2 * Math.PI - Math.PI / 2;
+    return `${round1(x + r * Math.cos(a))} ${round1(y + r * Math.sin(a))}`;
+  };
+  return c
+    .map((k, i) => `<path d="M${x} ${y}L${at(i)}A${r} ${r} 0 0 1 ${at(i + 1)}Z" fill="${k}"/>`)
+    .join("");
 }
+
+const markerPath = (s: Station) => {
+  const P = markerPts(s);
+  return P.length > 1 ? pathData(P) : `M${P[0][0]} ${P[0][1]}h.01`;
+};
 
 /* 실선 위의 작은 점은 흰 점만, 점선·철도 무늬나 빈 곳에서는 테두리를 둘러 보이게 한다 */
 function dotEdge(p: Point) {
@@ -61,46 +74,45 @@ export function mapSvg() {
   if (on("line")) {
     for (const l of app.map.lines)
       for (const p of app.map.paths)
-        if (p.k == "line" && p.line == l.id) o += lineSvg(pathData(p.pts, p.closed), l.color, l.w, l.sty);
+        if (p.k == "line" && p.line == l.id)
+          o += lineSvg(pathData(shownPath(p).pts, p.closed), l.color, l.w, l.sty);
   }
   if (on("arr"))
     for (const a of app.map.arrows) {
-      const h = hostsOf([a.x, a.y], app.map, 8)[0];
+      const h = arrowSpot(a);
       let g = 0,
         w = 13,
         c = `fill="#fff"`;
       if (h) {
         g = (h.ang * 180) / Math.PI;
-        const l = lineOf(h.q.line)!;
-        w = l.w;
-        if (l.sty && l.sty != "solid")
-          c = `fill="${l.color}" stroke="#fff" stroke-width="3" paint-order="stroke"`;
+        w = h.l.w;
+        if (h.l.sty && h.l.sty != "solid")
+          c = `fill="${h.l.color}" stroke="#fff" stroke-width="3" paint-order="stroke"`;
       }
       if (a.rev) g += 180;
       const z = w / 13;
-      o += `<path d="M${-4.5 * z} ${-4.6 * z}L${5.5 * z} 0L${-4.5 * z} ${4.6 * z}Z" ${c} transform="translate(${round1(a.x)} ${round1(a.y)}) rotate(${round1(g)})"/>`;
+      o += `<path d="M${-4.5 * z} ${-4.6 * z}L${5.5 * z} 0L${-4.5 * z} ${4.6 * z}Z" ${c} transform="translate(${round1(h?.x ?? a.x)} ${round1(h?.y ?? a.y)}) rotate(${round1(g)})"/>`;
     }
   if (on("st"))
     for (const s of app.map.stations) {
       if (s.mk == "cap") {
-        const d = s.pts.length > 1 ? pathData(s.pts) : `M${s.pts[0][0]} ${s.pts[0][1]}h.01`,
-          q = `fill="none" stroke-linecap="round" stroke-linejoin="round" d="${d}"`;
+        const q = `fill="none" stroke-linecap="round" stroke-linejoin="round" d="${markerPath(s)}"`;
         o +=
           `<path ${q} stroke="#000" stroke-width="35"/><path ${q} stroke="#fff" stroke-width="26"/>` +
-          s.pts
-            .map((p) => {
-              const c = dotCol(p);
-              return `<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="${c || "#000"}"/>`;
-            })
+          capDots(s)
+            .map((d) => dotSvg(d.p, d.c, d.r))
             .join("");
-      } else
-        o += s.pts
-          .map((p) =>
-            s.mk == "ring"
-              ? `<circle cx="${p[0]}" cy="${p[1]}" r="11" fill="#fff" stroke="#000" stroke-width="4.5"/>`
-              : `<circle cx="${p[0]}" cy="${p[1]}" r="5.2" fill="#fff"${dotEdge(p)}/>`,
-          )
-          .join("");
+      } else {
+        const P = markerPts(s),
+          q = `fill="none" stroke-linecap="round" d="${markerPath(s)}"`,
+          edge = dotEdge(s.pts[0]);
+        if (s.mk == "dot")
+          o += P.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="5.2" fill="#fff"${edge}/>`).join("");
+        else if (P.length > 1)
+          o += `<path ${q} stroke="#000" stroke-width="26.5"/><path ${q} stroke="#fff" stroke-width="17.5"/>`;
+        else
+          o += `<circle cx="${P[0][0]}" cy="${P[0][1]}" r="11" fill="#fff" stroke="#000" stroke-width="4.5"/>`;
+      }
       o += stationIcons(s)
         .map((i) => iconSvg(i.k, i.x, i.y, i.z))
         .join("");
@@ -114,7 +126,9 @@ export const allTexts = () => [
   ...(visible.st === false ? [] : app.map.stations.flatMap(stationText)),
 ];
 
-export function draw() {
+export const draw = () => steady(drawAll);
+
+function drawAll() {
   const L = legend();
   $("#scene").innerHTML =
     `<g font-family="${esc(FONT)}">${mapSvg()}${app.underlay ? `<image href="${app.underlay.src}" width="${app.map.w}" height="${app.map.h}" opacity="${app.underlay.o}" preserveAspectRatio="xMidYMid meet"/>` : ""}${textSvg(allTexts())}${L ? L.o + textSvg(L.T) : ""}</g>`;
@@ -130,7 +144,7 @@ export function drawHits(L: ReturnType<typeof legend>) {
     if (ok(k))
       for (const p of app.map.paths)
         if (f(p))
-          o += `<path data-t="path" data-id="${esc(p.id)}" d="${pathData(p.pts, p.closed)}" fill="${p.k == "area" ? "transparent" : "none"}" stroke="transparent" stroke-width="${Math.max(w, p.k == "river" ? p.w! : 0)}" pointer-events="${p.k == "area" ? "all" : "stroke"}"/>`;
+          o += `<path data-t="path" data-id="${esc(p.id)}" d="${pathData(shownPath(p).pts, p.closed)}" fill="${p.k == "area" ? "transparent" : "none"}" stroke="transparent" stroke-width="${Math.max(w, p.k == "river" ? p.w! : 0)}" pointer-events="${p.k == "area" ? "all" : "stroke"}"/>`;
   };
   P("geo", (p) => p.k == "area");
   P("geo", (p) => p.k == "river");
@@ -144,11 +158,13 @@ export function drawHits(L: ReturnType<typeof legend>) {
   if (ok("st")) for (const s of app.map.stations) R("st", s.id, stationBox(s), ' data-txt="1"');
   if (ok("ico")) for (const i of app.map.icons) R("ico", i.id, iconBox(i));
   if (ok("arr"))
-    for (const a of app.map.arrows)
-      o += `<circle data-t="arr" data-id="${esc(a.id)}" cx="${a.x}" cy="${a.y}" r="${Math.max(11, 11 / app.view.k)}" fill="transparent"/>`;
+    for (const a of app.map.arrows) {
+      const h = arrowSpot(a) || a;
+      o += `<circle data-t="arr" data-id="${esc(a.id)}" cx="${h.x}" cy="${h.y}" r="${Math.max(11, 11 / app.view.k)}" fill="transparent"/>`;
+    }
   if (ok("st"))
     for (const s of app.map.stations)
-      o += `<path data-t="st" data-id="${esc(s.id)}" d="${s.pts.length > 1 ? pathData(s.pts) : `M${s.pts[0][0]} ${s.pts[0][1]}h.01`}" fill="none" stroke="transparent" stroke-linecap="round" stroke-width="${Math.max(s.mk == "dot" ? 20 : 35, 22 / app.view.k)}" pointer-events="stroke"/>`;
+      o += `<path data-t="st" data-id="${esc(s.id)}" d="${markerPath(s)}" fill="none" stroke="transparent" stroke-linecap="round" stroke-width="${Math.max(s.mk == "dot" ? 20 : 35, 22 / app.view.k)}" pointer-events="stroke"/>`;
   if (L && ok("leg"))
     R("leg", "leg", { x: app.map.legend.x, y: app.map.legend.y, w: app.map.legend.w, h: L.h });
   $("#hits").innerHTML = o;
@@ -175,8 +191,9 @@ export function drawOverlay() {
     }
     if (s.t == "arr") {
       const v = getItem(s);
-      if (v)
-        o += `<circle cx="${v.x}" cy="${v.y}" r="${13}" fill="none" stroke="${C}" stroke-width="${2 * z}"/>`;
+      const h = v && (arrowSpot(v) || v);
+      if (h)
+        o += `<circle cx="${h.x}" cy="${h.y}" r="${13}" fill="none" stroke="${C}" stroke-width="${2 * z}"/>`;
     }
     if (s.t == "ico") {
       const v = getItem(s);
@@ -190,13 +207,14 @@ export function drawOverlay() {
       o += `<rect x="${k.l - 3}" y="${k.t - 3}" width="${k.r - k.l + 6}" height="${k.b - k.t + 6}" rx="${(k.b - k.t + 6) / 2}" fill="none" stroke="${C}" stroke-width="${2 * z}"/>`;
       if (v.pts.length > 1 && app.sel.length == 1)
         v.pts.forEach(
-          (p, i) =>
-            (o += `<circle data-dot="${i}" cx="${p[0]}" cy="${p[1]}" r="${8 * z}" fill="#fff" stroke="${C}" stroke-width="${2 * z}" style="cursor:move"/>`),
+          (_, i, a, [x, y] = capDots(v).find((d) => d.i == i)?.p ?? a[i]) =>
+            (o += `<circle data-dot="${i}" cx="${x}" cy="${y}" r="${Math.max(9, 8 * z)}" fill="transparent" stroke="${C}" stroke-width="${2 * z}" style="cursor:move"/>`),
         );
     }
     if (s.t == "path") {
-      const v = getItem(s);
-      if (!v) continue;
+      const w = getItem(s);
+      if (!w) continue;
+      const v = shownPath(w);
       o += `<path d="${pathData(v.pts, v.closed)}" fill="none" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
       if (app.sel.length == 1) {
         for (const [i, j] of segsOf(v)) {
@@ -217,7 +235,7 @@ export function drawOverlay() {
   for (const g of app.guides)
     o += `<line x1="${g[0] - g[2] * 4000}" y1="${g[1] - g[3] * 4000}" x2="${g[0] + g[2] * 4000}" y2="${g[1] + g[3] * 4000}" stroke="${C}" stroke-width="${z}" stroke-dasharray="${5 * z}" pointer-events="none"/>`;
   if (app.draft) {
-    const p = [...app.draft.pts, ...(app.ghost ? [app.ghost] : [])],
+    const p = [...app.draft.pts, ...(app.ghost ? [...(app.ghost.via || []), app.ghost] : [])],
       c =
         app.draft.k == "line" ? lineOf(app.draft.line)?.color : app.draft.k == "river" ? app.draft.color : C;
     o += `<path d="${pathData(p, app.draft.rect)}" fill="${app.draft.k == "area" ? "#0b5cff22" : "none"}" stroke="${c}" stroke-width="${app.draft.k == "line" ? lineOf(app.draft.line)?.w : app.draft.k == "river" ? 15 : 2.5 * z}" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/><path d="${pathData(p, app.draft.rect)}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;

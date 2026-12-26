@@ -1,4 +1,5 @@
 import type { MapPath, PathKind, Point, SnapPoint, Vec } from "./types";
+import { follow, pull } from "./bundle";
 import { corner, hostsOf, intersect, onCurve } from "./geometry";
 import { app, options } from "./state";
 import { round1, roundVec } from "./util";
@@ -30,15 +31,19 @@ function nearVertex(p: Vec, k: PathKind, tol: number, skip?: MapPath, sharp?: bo
 
 const hitAt = (x: number, y: number): SnapPoint => Object.assign([x, y] as Point, { hit: true });
 
-export function snapDraw(p: Vec, k: PathKind, free?: boolean): SnapPoint {
+export function snapDraw(at: Vec, k: PathKind, free?: boolean): SnapPoint {
   const tol = 11 / app.view.k,
+    p = k == "line" ? pull(at, tol, true) : at,
     v = nearVertex(p, k, tol, undefined, true);
   const drawn = app.draft?.pts ?? [],
     f = drawn[0];
   if (drawn.length > 2 && Math.hypot(f[0] - p[0], f[1] - p[1]) < tol)
     return Object.assign(hitAt(f[0], f[1]), { close: true });
-  if (v) return hitAt(v.p[0], v.p[1]);
   const a = drawn.at(-1);
+  /* 다른 노선 위에서 시작해 같은 노선 위를 누르면 모서리를 돌아 따라간다 */
+  const f2 = k == "line" && a && !free ? follow(a, at, tol, app.draft?.line) : null;
+  if (f2) return Object.assign(hitAt(f2.to[0], f2.to[1]), { via: f2.via });
+  if (v) return hitAt(v.p[0], v.p[1]);
   if (a && options.octo && !free) {
     const dx = p[0] - a[0],
       dy = p[1] - a[1],
@@ -111,7 +116,8 @@ export function snapVertex(p: Vec, q: MapPath, i: number, free?: boolean): Vec {
   return [toGrid(p[0]), toGrid(p[1])];
 }
 
-export function snapStation(p: Vec, free?: boolean): Vec {
+export function snapStation(at: Vec, free?: boolean): Vec {
+  const p = free ? at : pull(at, 14 / app.view.k);
   const h = free ? undefined : hostsOf(p, app.map, 14 / app.view.k)[0];
   if (!h) return [toGrid(p[0]), toGrid(p[1])];
   if (h.v != null) return [round1(h.x), round1(h.y)];

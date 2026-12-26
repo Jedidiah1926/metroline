@@ -1,18 +1,16 @@
 import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
-import { offsetPts } from "./geometry";
+import { linesOf, swapLines } from "./bundle";
 import { ICONS, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
-import { select } from "./pointer";
 import { closePop, openPop } from "./popup";
-import { app, commit, getItem, lineOf, locked, onlySelected, stepHistory, visible } from "./state";
+import { app, commit, getItem, locked, onlySelected, stepHistory, visible } from "./state";
 import { linkSelected, makeTransfer, merge, tidyName, tidyNames } from "./stations";
 import { scheduleSave } from "./storage";
 import { boxOf, labelText, placeName, stationText } from "./text";
 import { toast } from "./toast";
 import { finishDraft, newLine, setTool, waterCol } from "./tools";
-import { uid } from "./util";
 import { fit, zoom } from "./view";
 
 function paint(color: string) {
@@ -75,22 +73,12 @@ const ACTIONS: Record<string, () => void> = {
     if (!p) return;
     commit();
     p.pts.reverse();
+    /* 오른쪽·왼쪽은 나아가는 방향 기준이라 함께 뒤집는다 */
+    if (p.side) p.side = Object.fromEntries(Object.entries(p.side).map(([k, v]) => [k, -v]));
     app.vertex = null;
     refresh();
     scheduleSave();
     toast("화살표 방향도 함께 뒤집혔어요");
-  },
-  par() {
-    const p = onlySelected("path"),
-      l = lineOf(p?.line);
-    if (!p || !l) return;
-    commit();
-    const n = { ...p, id: uid(), pts: offsetPts(p, l.w + 7) };
-    app.map.paths.push(n);
-    select({ t: "path", id: n.id });
-    refresh();
-    scheduleSave();
-    toast("옆에 복제했어요. ‘속한 노선’에서 노선을 바꿔 보세요");
   },
   adddot() {
     const s = onlySelected("st");
@@ -222,6 +210,27 @@ document.addEventListener("click", (e) => {
       if (!isBuiltin(o.kind) || o.color == ICONS[o.kind][1]) o.color = ICONS[v][1];
     }
     (item as unknown as Record<string, unknown>)[k] = v;
+    /* 표시가 커져 이름을 가리면 비켜 놓는다 */
+    if (k == "mk" && v != "dot") tidyName(item as Station, true);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-swap]"))) {
+    commit();
+    swapLines(+b.dataset.swap!, b.dataset.from!, b.dataset.to!);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-stop]"))) {
+    const s = onlySelected("st"),
+      l = b.dataset.stop!;
+    if (!s) return;
+    commit();
+    const k = s.skip || [];
+    s.skip = k.includes(l) ? k.filter((x) => x != l) : [...k, l];
+    if (linesOf(s).every((x) => s.skip!.includes(x.id))) s.skip = k;
     refresh();
     scheduleSave();
     return;

@@ -1,4 +1,5 @@
 import type { Box, MapPath, Point, Station, Vec } from "./types";
+import { pull, shownPaths, steady } from "./bundle";
 import { crossingNear, hostsOf } from "./geometry";
 import { refresh } from "./panel";
 import { snapStation } from "./snap";
@@ -21,7 +22,8 @@ const gap = (a: Point | Vec, b: Point | Vec) => Math.hypot(a[0] - b[0], a[1] - b
 export const linesAt = (p: Vec) => new Set(hostsOf(p, app.map, 4).map((h) => h.q.line)).size;
 
 /** 역을 놓을 자리. 노선이 만나는 곳이 가까우면 그곳에 붙는다. */
-export function snapStop(p: Vec, free?: boolean): Vec {
+export function snapStop(at: Vec, free?: boolean): Vec {
+  const p = free ? at : pull(at, 14 / app.view.k);
   const c = free ? null : crossingNear(p, app.map, Math.max(9 / app.view.k, 12));
   return c ? roundVec(c) : snapStation(p, free);
 }
@@ -44,7 +46,7 @@ function clutter(s: Station, others: Box[]) {
         p[0] > app.map.w ||
         p[1] > app.map.h ||
         others.some((o) => p[0] > o.x && p[0] < o.x + o.w && p[1] > o.y && p[1] < o.y + o.h) ||
-        hostsOf(p, app.map, 40).some((h) => h.d < (lineOf(h.q.line)?.w ?? 13) / 2)
+        hostsOf(p, shownPaths(), 40).some((h) => h.d < (lineOf(h.q.line)?.w ?? 13) / 2)
       )
         n++;
     }
@@ -65,15 +67,17 @@ export function tidyName(s: Station, keep?: boolean) {
     ),
     ...app.map.labels.flatMap((l) => boxOf(labelText(l)) ?? []),
   ];
-  if (keep && !clutter(s, boxes)) return false;
-  const h = hostsOf(s.pts[0], app.map, 4)[0],
+  const now = keep ? clutter(s, boxes) : Infinity,
+    { dx, dy, al } = s;
+  if (!now) return false;
+  const H = hostsOf(s.pts[0], app.map, 4),
+    h = H[0],
     flat = h && Math.abs(Math.cos(h.ang)) > Math.abs(Math.sin(h.ang)) * 1.5,
-    order =
-      linesAt([s.pts[0][0], s.pts[0][1]]) > 1
-        ? ["se", "ne", "sw", "nw", "e", "s", "w", "n"]
-        : flat
-          ? ["s", "n", "se", "ne", "sw", "nw", "e", "w"]
-          : ["e", "w", "se", "ne", "sw", "nw", "s", "n"];
+    order = H.some((x) => x.q.line != h.q.line && Math.abs(Math.sin(x.ang - h.ang)) > 0.2)
+      ? ["se", "ne", "sw", "nw", "e", "s", "w", "n"]
+      : flat
+        ? ["s", "n", "se", "ne", "sw", "nw", "e", "w"]
+        : ["e", "w", "se", "ne", "sw", "nw", "s", "n"];
   let best = order[0],
     least = Infinity;
   for (const d of order) {
@@ -85,6 +89,11 @@ export function tidyName(s: Station, keep?: boolean) {
     }
     if (!c) break;
   }
+  /* 옮겨도 나아지지 않으면 사람이 정한 자리를 지킨다 */
+  if (least > now - 0.03) {
+    Object.assign(s, { dx, dy, al });
+    return false;
+  }
   placeName(s, best);
   return true;
 }
@@ -94,7 +103,7 @@ export function tidyNames() {
   const S = app.sel.flatMap((x) => (x.t == "st" ? app.map.stations.filter((s) => s.id == x.id) : []));
   if (!S.length) return;
   commit();
-  const n = S.filter((s) => tidyName(s, S.length > 1)).length;
+  const n = steady(() => S.filter((s) => tidyName(s, S.length > 1)).length);
   refresh();
   scheduleSave();
   if (S.length > 1) toast(n ? `이름 ${n}개를 옮겼어요` : "겹친 이름이 없어요");
@@ -124,7 +133,7 @@ export function linkCrossings(S: Station[]) {
     const c = crossingOf(s);
     if (!c) continue;
     moveTo(s, [c]);
-    s.mk = "ring";
+    s.mk = "cap";
     tidyName(s, true);
     n++;
   }
@@ -133,9 +142,10 @@ export function linkCrossings(S: Station[]) {
 
 /** 새로 그린 노선이 지나는 역들을 환승역으로 바꾼다. was는 그리기 전부터 노선이 만나던 역들. */
 export function linkPath(q: MapPath, was: Station[]) {
-  const n = linkCrossings(
-    app.map.stations.filter((s) => !was.includes(s) && hostsOf(s.pts[0], { paths: [q] }, 14).length),
-  );
+  const on = app.map.stations.filter((s) => s.pts.some((p) => hostsOf(p, { paths: [q] }, 14).length)),
+    n = linkCrossings(on.filter((s) => !was.includes(s)));
+  /* 노선이 옆으로 늘어나 가려진 이름을 비켜 놓는다 */
+  for (const s of on) tidyName(s, true);
   if (n) toast(`노선이 만나는 역 ${n}개를 환승역으로 바꿨어요`);
 }
 
@@ -150,17 +160,17 @@ export function linkSelected() {
   toast(`${n}개를 환승역으로 바꿨어요`);
 }
 
-/** 이 역으로 만들 수 있는 환승역의 모양. 가까이에 다른 노선이 없으면 null. */
-export function transferPlan(s: Station): { mk: "ring" | "cap"; pts: Vec[] } | null {
+/** 이 역을 환승역으로 만들 때 점을 놓을 자리. 가까이에 다른 노선이 없으면 null. */
+export function transferPlan(s: Station): Vec[] | null {
   if (s.pts.length > 1 || s.mk == "cap") return null;
   const p: Vec = [s.pts[0][0], s.pts[0][1]];
-  if (linesAt(p) > 1) return s.mk == "ring" ? null : { mk: "ring", pts: [p] };
+  if (linesAt(p) > 1) return s.mk == "ring" ? null : [p];
   const c = crossingNear(p, app.map, REACH);
-  if (c) return { mk: "ring", pts: [roundVec(c)] };
+  if (c) return [roundVec(c)];
   const near = new Map<string | undefined, Vec>();
   for (const h of hostsOf(p, app.map, REACH))
     if (!near.has(h.q.line)) near.set(h.q.line, [round1(h.x), round1(h.y)]);
-  return near.size > 1 ? { mk: "cap", pts: sortPts([...near.values()]) } : null;
+  return near.size > 1 ? sortPts([...near.values()]) : null;
 }
 
 const sortPts = (P: Vec[]) => P.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -180,12 +190,11 @@ export function makeTransfer() {
   if (!s || !plan) return;
   commit();
   const rest = app.map.stations.filter(
-    (o) => o !== s && o.pts.some((p) => plan.pts.some((q) => gap(p, q) < SAME)),
+    (o) => o !== s && o.pts.some((p) => plan.some((q) => gap(p, q) < SAME)),
   );
   absorb(s, rest);
-  moveTo(s, plan.pts);
-  s.mk = plan.mk;
-  if (plan.mk == "cap") s.bold = true;
+  moveTo(s, plan);
+  s.mk = "cap";
   tidyName(s, true);
   refresh();
   scheduleSave();
@@ -200,12 +209,12 @@ export function merge() {
   const a = S[0],
     all = S.flatMap((s) => s.pts.map((p): Vec => [p[0], p[1]])),
     pts = sortPts(all.filter((p, i) => all.findIndex((q) => gap(p, q) < 1) == i)),
-    /* 모두 한 교차점 둘레에 모여 있으면 캡슐 대신 고리 하나로 */
+    /* 모두 한 교차점 둘레에 모여 있으면 그 교차점 하나로 */
     c = crossingNear(pts[0], app.map, SAME),
-    ring = c && pts.every((p) => gap(p, c) < SAME);
+    one = c && pts.every((p) => gap(p, c) < SAME);
   absorb(a, S.slice(1));
-  moveTo(a, ring ? [roundVec(c)] : pts);
-  a.mk = ring || (pts.length == 1 && linesAt(pts[0]) > 1) ? "ring" : "cap";
+  moveTo(a, one ? [roundVec(c)] : pts);
+  a.mk = "cap";
   a.bold = true;
   tidyName(a, true);
   app.sel = [{ t: "st", id: a.id }];

@@ -1,4 +1,5 @@
 import type { Box, Icon, Label, Station, TextRun } from "./types";
+import { markerPts } from "./bundle";
 import { iconRatio } from "./icons";
 import { FONT } from "./util";
 
@@ -101,8 +102,9 @@ export const iconBox = (i: Icon): Box => {
 };
 
 export function markerBox(s: Station) {
-  const X = s.pts.map((p) => p[0]),
-    Y = s.pts.map((p) => p[1]),
+  const P = markerPts(s),
+    X = P.map((p) => p[0]),
+    Y = P.map((p) => p[1]),
     r = s.mk == "cap" ? 17 : s.mk == "ring" ? 12 : 7;
   return { l: Math.min(...X) - r, r: Math.max(...X) + r, t: Math.min(...Y) - r, b: Math.max(...Y) + r };
 }

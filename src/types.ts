@@ -5,7 +5,12 @@ export type Vec = [x: number, y: number];
 /** 노선이나 땅의 꼭짓점. 셋째 값은 모서리 둥글기. */
 export type Point = [x: number, y: number, radius?: number];
 /** 그리는 중에 맞춰진 점. hit은 무언가에 붙었음을, close는 첫 점에 닿았음을 뜻한다. */
-export type SnapPoint = Point & { hit?: boolean; close?: boolean };
+export type SnapPoint = Point & {
+  hit?: boolean;
+  close?: boolean;
+  /** 다른 노선을 따라갈 때 그 사이의 꼭짓점 */
+  via?: Point[];
+};
 
 export type Align = "start" | "middle" | "end";
 export type LineStyle = "solid" | "dash" | "rail";
@@ -34,6 +39,8 @@ export interface MapPath {
   w?: number;
   pts: Point[];
   closed: boolean;
+  /** 함께 달리는 다른 선을 이 선의 오른쪽(1)이나 왼쪽(-1)에 두기로 정한 것 */
+  side?: Record<string, number>;
 }
 
 export interface Station {
@@ -55,6 +62,8 @@ export interface Station {
   bold?: boolean;
   /** 이름 옆 아이콘: 기본 아이콘 이름이나 로고 id */
   ic?: string[];
+  /** 지나지만 서지 않는 노선 */
+  skip?: string[];
 }
 
 export interface Arrow {
@@ -62,6 +71,8 @@ export interface Arrow {
   x: number;
   y: number;
   rev: boolean;
+  /** 여러 노선이 나란할 때 어느 노선의 화살표인지 */
+  line?: string;
 }
 
 export interface Icon {
@@ -225,8 +236,8 @@ interface DragBase {
 export type Drag = DragBase &
   (
     | { t: "pan" | "tool"; rect?: boolean }
-    | { t: "vert"; q: string; i: number; tw: VertexRef[]; R: Rider[] }
-    | { t: "mid"; q: string; i: number }
+    | { t: "vert"; g: Vec; q: string; i: number; tw: VertexRef[]; R: Rider[] }
+    | { t: "mid"; g: Vec; q: string; i: number }
     | {
         t: "seg";
         q: string;

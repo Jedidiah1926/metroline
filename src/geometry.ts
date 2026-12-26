@@ -1,5 +1,5 @@
 import type { Hit, MapPath, MetroMap, Point, Vec } from "./types";
-import { point, round1, wrapAngle } from "./util";
+import { round1, wrapAngle } from "./util";
 
 export const segsOf = (p: MapPath) => {
   const n = p.pts.length,
@@ -235,29 +235,6 @@ export function pathData(pts: Point[], closed?: boolean) {
       (k ? `A${round1(k.R)} ${round1(k.R)} 0 0 ${k.sw} ${round1(k.e[0])} ${round1(k.e[1])}` : "");
   });
   return d + (closed ? "Z" : "");
-}
-
-/* 옆으로 o만큼 나란히 벌린 꼭짓점 */
-export function offsetPts(p: MapPath, o: number): Point[] {
-  const n = p.pts.length,
-    S = segsOf(p).map(([i, j]) => {
-      const a = p.pts[i],
-        b = p.pts[j],
-        dx = b[0] - a[0],
-        dy = b[1] - a[1],
-        l = Math.hypot(dx, dy) || 1;
-      return {
-        a: [a[0] - (dy / l) * o, a[1] + (dx / l) * o] as Vec,
-        b: [b[0] - (dy / l) * o, b[1] + (dx / l) * o] as Vec,
-        d: [dx, dy] as Vec,
-      };
-    });
-  return p.pts.map((v, i) => {
-    const A = S[p.closed ? (i - 1 + n) % n : i - 1],
-      B = S[i],
-      q = A && B ? intersect(A.a, A.d, B.a, B.d) || B.a : A ? A.b : B.a;
-    return point(round1(q[0]), round1(q[1]), v[2]);
-  });
 }
 
 export function insidePolygon(p: Vec, P: Point[]) {
