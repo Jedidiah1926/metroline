@@ -310,9 +310,7 @@ svg.addEventListener("pointermove", (e) => {
         if (s.t == "st" && "mk" in v) {
           const t = getItem(s)!;
           if (alone && v.pts.length == 1) {
-            const to: Vec = [v.pts[0][0] + dx, v.pts[0][1] + dy],
-              cap = v.mk == "cap";
-            t.pts = [cap ? snapStation(to, free) : snapStop(to, free)];
+            t.pts = [snapStop([v.pts[0][0] + dx, v.pts[0][1] + dy], free)];
             /* 노선이 만나는 곳으로 끌어오면 환승역이 된다 */
             const joins = v.mk == "dot" && linesAt([v.pts[0][0], v.pts[0][1]]) < 2;
             t.mk = joins && !free && linesAt([t.pts[0][0], t.pts[0][1]]) > 1 ? "ring" : v.mk;

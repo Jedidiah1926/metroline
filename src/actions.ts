@@ -222,6 +222,8 @@ document.addEventListener("click", (e) => {
       if (!isBuiltin(o.kind) || o.color == ICONS[o.kind][1]) o.color = ICONS[v][1];
     }
     (item as unknown as Record<string, unknown>)[k] = v;
+    /* 표시가 커져 이름을 가리면 비켜 놓는다 */
+    if (k == "mk" && v != "dot") tidyName(item as Station, true);
     refresh();
     scheduleSave();
     return;
