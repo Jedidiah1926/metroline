@@ -1,0 +1,429 @@
+import type { Grabbed, ItemKind, Point, Selection, Station, Vec, VertexRef } from "./types";
+import { $, svg } from "./dom";
+import { hostsOf, intersect } from "./geometry";
+import { drawPanel, refresh } from "./panel";
+import { closePop } from "./popup";
+import { draw, drawOverlay } from "./render";
+import { addVertex, ride, riders, twins } from "./riders";
+import { GRID, snapStation, snapVertex, toGrid } from "./snap";
+import {
+  app,
+  commit,
+  getItem,
+  isSel,
+  locked,
+  onlySelected,
+  options,
+  pathOf,
+  snapshot,
+  updateUndoButtons,
+} from "./state";
+import { scheduleSave } from "./storage";
+import { addPath, clickTool, finishDraft, hoverTool } from "./tools";
+import { clone, point, round1, roundVec } from "./util";
+import { setView, toMap, zoom } from "./view";
+
+const pointers = new Map<number, Vec>();
+
+let pinch: { d: number; x: number; y: number } | null = null;
+
+export function select(s?: Selection, add?: boolean) {
+  if (s && add) {
+    const i = app.sel.findIndex((x) => x.t == s.t && x.id == s.id);
+    i < 0 ? app.sel.push(s) : app.sel.splice(i, 1);
+    app.sel = app.sel.filter((x) => x.t != "line");
+  } else app.sel = s ? [s] : [];
+  app.vertex = null;
+  if (s?.t == "path") {
+    const p = pathOf(s.id);
+    if (p?.k == "line") app.lineId = p.line;
+  }
+  if (s) app.tab = "prop";
+}
+
+svg.addEventListener("pointerdown", (e) => {
+  closePop();
+  const focus = document.activeElement;
+  if (focus instanceof HTMLElement && focus !== document.body) focus.blur();
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  try {
+    svg.setPointerCapture(e.pointerId);
+  } catch {}
+  if (pointers.size == 2) {
+    if (app.drag?.pre && app.drag.moved) {
+      app.map = JSON.parse(app.drag.pre);
+      app.undo.pop();
+      updateUndoButtons();
+    }
+    app.drag = null;
+    app.guides = [];
+    app.ghost = null;
+    if (app.draft?.rect) app.draft = null;
+    const [a, b] = [...pointers.values()];
+    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+    draw();
+    return;
+  }
+  const p = toMap(e.clientX, e.clientY),
+    c: Vec = [e.clientX, e.clientY],
+    D = { c, p, v0: { ...app.view }, moved: false, e };
+  if (e.button == 1 || app.space || app.tool == "hand") {
+    app.drag = { ...D, t: "pan" };
+    return;
+  }
+  if (e.button) return;
+  if (app.tool != "sel") {
+    app.drag = { ...D, t: "tool" };
+    if (e.pointerType != "mouse") hoverTool(e);
+    return;
+  }
+  const T = e.target as Element,
+    pre = snapshot();
+  const v = T.closest<SVGElement>("[data-v]"),
+    m = T.closest<SVGElement>("[data-mid]"),
+    d = T.closest<SVGElement>("[data-dot]"),
+    h = T.closest<SVGElement>("[data-t]");
+  /* 꼭짓점 손잡이는 선 하나만 골랐을 때 나온다 */
+  const only = onlySelected("path");
+  if (v && only) {
+    const q = only,
+      i = +v.dataset.v!;
+    app.vertex = i;
+    app.drag = {
+      ...D,
+      t: "vert",
+      pre,
+      q: q.id,
+      i,
+      tw: twins(q, q.pts[i]),
+      R: q.k == "line" ? riders() : [],
+    };
+    draw();
+    drawPanel();
+    return;
+  }
+  if (m && only) {
+    app.drag = { ...D, t: "mid", pre, q: only.id, i: +m.dataset.mid! };
+    return;
+  }
+  if (d) {
+    app.drag = { ...D, t: "dot", pre, i: +d.dataset.dot! };
+    return;
+  }
+  if (!h) {
+    app.drag = { ...D, t: e.shiftKey ? "box" : "pan", click: true };
+    return;
+  }
+  const s = { t: h.dataset.t as ItemKind, id: h.dataset.id! } as Selection,
+    group = () => ({
+      o: app.sel.map((x): Grabbed => ({ s: x, v: clone(getItem(x)!) })),
+      R: app.sel.some((x) => x.t == "path" && getItem(x)?.k == "line") ? riders() : [],
+    });
+  if (s.t == "path") {
+    if (app.sel.length > 1 && isSel("path", s.id) && !e.shiftKey) {
+      app.drag = { ...D, t: "obj", pre, ...group(), click: true, pick: s };
+      return;
+    }
+    const was = isSel("path", s.id) && app.sel.length == 1;
+    if (!was || e.shiftKey) {
+      app.drag = { ...D, t: "pan", click: true, pick: s, add: e.shiftKey };
+      return;
+    }
+    const q = pathOf(s.id)!,
+      k = hostsOf(p, { paths: [q] }, 14 / app.view.k, () => true)[0];
+    if (!k) {
+      app.drag = {
+        ...D,
+        t: "whole",
+        pre,
+        q: q.id,
+        o: clone(q.pts),
+        R: q.k == "line" ? riders() : [],
+        click: true,
+      };
+      return;
+    }
+    app.drag = {
+      ...D,
+      t: "seg",
+      pre,
+      q: q.id,
+      i: k.i,
+      j: k.j,
+      a: [...q.pts[k.i]],
+      b: [...q.pts[k.j]],
+      ta: twins(q, q.pts[k.i]),
+      tb: twins(q, q.pts[k.j]),
+      R: q.k == "line" ? riders() : [],
+      click: true,
+    };
+    return;
+  }
+  if (e.shiftKey) {
+    select(s, true);
+    refresh();
+    return;
+  }
+  if (!isSel(s.t, s.id)) select(s);
+  else app.tab = "prop";
+  const txt = h.dataset.txt && app.sel.length == 1;
+  app.drag = { ...D, t: txt ? "txt" : "obj", pre, ...group() };
+  draw();
+  drawPanel();
+});
+
+svg.addEventListener("pointermove", (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pointers.size == 2) {
+    const [a, b] = [...pointers.values()],
+      d = Math.hypot(a[0] - b[0], a[1] - b[1]),
+      x = (a[0] + b[0]) / 2,
+      y = (a[1] + b[1]) / 2;
+    app.view.x -= (x - pinch.x) / app.view.k;
+    app.view.y -= (y - pinch.y) / app.view.k;
+    zoom(d / (pinch.d || 1), x, y);
+    pinch = { d, x, y };
+    return;
+  }
+  let drag = app.drag;
+  if (!drag) {
+    if (app.tool != "sel" && app.tool != "hand") hoverTool(e);
+    return;
+  }
+  const dc = Math.hypot(e.clientX - drag.c[0], e.clientY - drag.c[1]);
+  if (!drag.moved && dc < 4) return;
+  if (!drag.moved) {
+    drag.moved = true;
+    if (drag.pre) commit(drag.pre);
+  }
+  const p = toMap(e.clientX, e.clientY),
+    dx = p[0] - drag.p[0],
+    dy = p[1] - drag.p[1],
+    free = e.altKey;
+  const setV = (L: VertexRef[], q: Point | Vec) => {
+    for (const [id, i] of L) {
+      const v = pathOf(id)?.pts[i];
+      if (v) {
+        v[0] = q[0];
+        v[1] = q[1];
+      }
+    }
+  };
+  if (drag.t == "mid") {
+    const q = pathOf(drag.q)!,
+      R = q.k == "line" ? riders() : [];
+    addVertex(q, drag.i, 0.5, R);
+    app.vertex = drag.i + 1;
+    drag = app.drag = { ...drag, t: "vert", i: app.vertex, tw: [], R };
+  }
+  switch (drag.t) {
+    case "pan":
+    case "tool":
+      if ((drag.t == "tool" && app.tool == "area" && !app.draft?.pts.length) || drag.rect) {
+        drag.rect = true;
+        const a: Vec = [toGrid(drag.p[0]), toGrid(drag.p[1])],
+          b: Vec = [toGrid(p[0]), toGrid(p[1])];
+        app.ghost = null;
+        app.draft = { k: "area", pts: [a, [b[0], a[1]], b, [a[0], b[1]]], rect: true };
+        drawOverlay();
+        return;
+      }
+      if (drag.t == "tool" && drag.e.pointerType != "mouse") {
+        hoverTool(e);
+        return;
+      }
+      app.view.x = drag.v0.x - (e.clientX - drag.c[0]) / app.view.k;
+      app.view.y = drag.v0.y - (e.clientY - drag.c[1]) / app.view.k;
+      app.fitted = false;
+      setView();
+      return;
+    case "vert": {
+      const q = pathOf(drag.q)!,
+        n = snapVertex(p, q, drag.i, free),
+        v = q.pts[drag.i];
+      v[0] = n[0];
+      v[1] = n[1];
+      if (!e.ctrlKey && !e.metaKey) setV(drag.tw, n);
+      ride(drag.R);
+      break;
+    }
+    case "seg": {
+      const q = pathOf(drag.q)!,
+        n = q.pts.length,
+        { a, b, i, j } = drag,
+        u: Vec = [b[0] - a[0], b[1] - a[1]],
+        l = Math.hypot(...u) || 1,
+        N = [-u[1] / l, u[0] / l];
+      let o = dx * N[0] + dy * N[1];
+      /* 가로·세로 구간은 격자에, 대각선은 격자 대각선에 맞춘다 */
+      const base = N[0] * a[0] + N[1] * a[1],
+        st = Math.abs(N[0]) > 0.01 && Math.abs(N[1]) > 0.01 ? GRID / Math.SQRT2 : GRID;
+      if (options.grid && !free) o = Math.round((base + o) / st) * st - base;
+      const A: Vec = [a[0] + N[0] * o, a[1] + N[1] * o],
+        pv = q.closed || i > 0 ? q.pts[(i - 1 + n) % n] : null,
+        nx = q.closed || j < n - 1 ? q.pts[(j + 1) % n] : null,
+        go = (P: Point | null, o0: Point, f: Vec): Vec => {
+          const x = P && intersect(A, u, P, [o0[0] - P[0], o0[1] - P[1]]);
+          return roundVec(x && Math.hypot(x[0] - f[0], x[1] - f[1]) < 4000 ? x : f);
+        };
+      setV([[q.id, i], ...drag.ta], go(pv, a, A));
+      setV([[q.id, j], ...drag.tb], go(nx, b, [b[0] + N[0] * o, b[1] + N[1] * o]));
+      ride(drag.R);
+      break;
+    }
+    case "whole": {
+      const q = pathOf(drag.q)!,
+        x = toGrid(dx),
+        y = toGrid(dy);
+      q.pts = drag.o.map((v) => point(v[0] + x, v[1] + y, v[2]));
+      ride(drag.R);
+      break;
+    }
+    case "dot": {
+      const s = onlySelected("st")!,
+        n = snapStation(p, free);
+      if (!drag.i) {
+        s.dx += s.pts[0][0] - n[0];
+        s.dy += s.pts[0][1] - n[1];
+      }
+      s.pts[drag.i] = n;
+      break;
+    }
+    case "txt": {
+      const s = onlySelected("st")!,
+        o = drag.o[0].v as Station;
+      s.dx = Math.round(o.dx + dx);
+      s.dy = Math.round(o.dy + dy);
+      break;
+    }
+    case "obj":
+      for (const { s, v } of drag.o)
+        if (s.t == "path" && "pts" in v)
+          getItem(s)!.pts = v.pts.map((q) => point(q[0] + toGrid(dx), q[1] + toGrid(dy), q[2]));
+      /* 노선을 따라온 역도 함께 골랐다면 아래에서 원래 자리 기준으로 다시 놓는다 */
+      ride(drag.R);
+      for (const { s, v } of drag.o) {
+        const alone = drag.o.length == 1;
+        if (s.t == "path" || s.t == "line") continue;
+        if (s.t == "st" && "pts" in v) {
+          const t = getItem(s)!;
+          if (alone && v.pts.length == 1) t.pts = [snapStation([v.pts[0][0] + dx, v.pts[0][1] + dy], free)];
+          else t.pts = v.pts.map((q) => [round1(q[0] + toGrid(dx)), round1(q[1] + toGrid(dy))]);
+        } else if ("x" in v) {
+          const t = getItem(s) as { x: number; y: number };
+          if (s.t == "arr")
+            [t.x, t.y] = alone ? snapStation([v.x + dx, v.y + dy]) : [v.x + toGrid(dx), v.y + toGrid(dy)];
+          else {
+            t.x = Math.round(v.x + dx);
+            t.y = Math.round(v.y + dy);
+          }
+        }
+      }
+      break;
+    case "box":
+      drag.b = {
+        x: Math.min(p[0], drag.p[0]),
+        y: Math.min(p[1], drag.p[1]),
+        w: Math.abs(dx),
+        h: Math.abs(dy),
+      };
+      drawOverlay();
+      return;
+  }
+  draw();
+});
+
+function pointerUp(e: PointerEvent) {
+  pointers.delete(e.pointerId);
+  if (pinch) {
+    if (pointers.size < 2) pinch = null;
+    return;
+  }
+  const d = app.drag;
+  app.drag = null;
+  app.guides = [];
+  if (!d || e.type == "pointercancel") {
+    if (app.draft?.rect) app.draft = null;
+    draw();
+    return;
+  }
+  {
+    const on = !d.moved && app.tool == "sel" && !e.shiftKey && d.t != "vert",
+      two = on && tap && e.timeStamp - tap.t < 400 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8;
+    tap = on && !two ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+    if (two) queueMicrotask(() => doubleTap(e));
+  }
+  if (d.t == "tool") {
+    if (d.rect) {
+      const q = app.draft!;
+      app.draft = null;
+      app.ghost = null;
+      if (Math.abs(q.pts[0][0] - q.pts[2][0]) > 4 && Math.abs(q.pts[0][1] - q.pts[2][1]) > 4) {
+        commit();
+        addPath({ k: "area", pts: q.pts, closed: true });
+      } else drawOverlay();
+      return;
+    }
+    if (!d.moved || d.e.pointerType != "mouse") clickTool(toMap(e.clientX, e.clientY), e);
+    return;
+  }
+  if (d.t == "box") {
+    if (d.b) {
+      const b = d.b,
+        In = (x: number, y: number) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+      app.sel = [];
+      if (!locked.st)
+        app.map.stations.forEach(
+          (s) => s.pts.some((p) => In(p[0], p[1])) && app.sel.push({ t: "st", id: s.id }),
+        );
+      if (!locked.arr) app.map.arrows.forEach((s) => In(s.x, s.y) && app.sel.push({ t: "arr", id: s.id }));
+      if (!locked.ico) app.map.icons.forEach((s) => In(s.x, s.y) && app.sel.push({ t: "ico", id: s.id }));
+      if (!locked.lab) app.map.labels.forEach((s) => In(s.x, s.y) && app.sel.push({ t: "lab", id: s.id }));
+      app.tab = "prop";
+    }
+    refresh();
+    return;
+  }
+  if (!d.moved && d.click && (d.t == "pan" || d.pick)) {
+    select(d.pick, d.add);
+    refresh();
+    return;
+  }
+  if (d.moved && d.pre) {
+    refresh();
+    scheduleSave();
+  } else draw();
+}
+
+svg.addEventListener("pointerup", pointerUp);
+
+svg.addEventListener("pointercancel", pointerUp);
+
+/* 누를 때마다 다시 그려서 브라우저의 dblclick이 오지 않으므로 직접 센다 */
+let tap: { t: number; x: number; y: number } | null = null;
+
+function doubleTap(e: PointerEvent) {
+  const s = app.sel.length == 1 ? app.sel[0] : null;
+  if (s?.t == "path") {
+    const q = getItem(s)!,
+      h = hostsOf(toMap(e.clientX, e.clientY), { paths: [q] }, 14 / app.view.k, () => true)[0];
+    if (h && h.t > 0.02 && h.t < 0.98) {
+      commit();
+      const R = q.k == "line" ? riders() : [];
+      addVertex(q, h.i, h.t, R);
+      app.vertex = h.i + 1;
+      ride(R);
+      refresh();
+      scheduleSave();
+    }
+  } else if (s?.t == "st" || s?.t == "lab") {
+    const i = $<HTMLInputElement>("#f-ko");
+    i?.focus();
+    i?.select();
+  }
+}
+
+svg.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (app.draft) finishDraft();
+});

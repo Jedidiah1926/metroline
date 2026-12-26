@@ -1,0 +1,278 @@
+import type { ICONS } from "./icons";
+
+/** 지도 좌표. */
+export type Vec = [x: number, y: number];
+/** 노선이나 땅의 꼭짓점. 셋째 값은 모서리 둥글기. */
+export type Point = [x: number, y: number, radius?: number];
+/** 그리는 중에 맞춰진 점. hit은 무언가에 붙었음을, close는 첫 점에 닿았음을 뜻한다. */
+export type SnapPoint = Point & { hit?: boolean; close?: boolean };
+
+export type Align = "start" | "middle" | "end";
+export type LineStyle = "solid" | "dash" | "rail";
+export type PathKind = "line" | "area" | "river" | "border";
+export type Marker = "dot" | "ring" | "cap";
+export type BuiltinIcon = keyof typeof ICONS;
+
+export interface Line {
+  id: string;
+  ko: string;
+  en: string;
+  color: string;
+  w: number;
+  sty?: LineStyle;
+  /** 범례에 넣을지 */
+  leg: boolean;
+}
+
+export interface MapPath {
+  id: string;
+  k: PathKind;
+  /** k가 "line"일 때 속한 노선 id */
+  line?: string;
+  name?: string;
+  color?: string;
+  w?: number;
+  pts: Point[];
+  closed: boolean;
+}
+
+export interface Station {
+  id: string;
+  /** 환승 캡슐이면 점이 여러 개 */
+  pts: Point[];
+  mk: Marker;
+  ko: string;
+  en: string;
+  koSub: string;
+  enSub: string;
+  /** 빨간 안내문 */
+  note: string;
+  size: number;
+  al: Align;
+  /** 첫 점에서 글자까지의 거리 */
+  dx: number;
+  dy: number;
+  bold?: boolean;
+  /** 이름 옆 아이콘: 기본 아이콘 이름이나 로고 id */
+  ic?: string[];
+}
+
+export interface Arrow {
+  id: string;
+  x: number;
+  y: number;
+  rev: boolean;
+}
+
+export interface Icon {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+}
+
+/** 직접 올린 로고. ar은 가로세로 비율. */
+export interface Logo {
+  id: string;
+  name: string;
+  src: string;
+  ar: number;
+}
+
+export interface Label {
+  id: string;
+  ko: string;
+  en: string;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  al: Align;
+  it: boolean;
+  wt: number;
+}
+
+export interface Legend {
+  on: boolean;
+  x: number;
+  y: number;
+  w: number;
+  s: number;
+}
+
+/** 저장하고 내보내는 지도 전체. */
+export interface MetroMap {
+  v: 2;
+  name: string;
+  w: number;
+  h: number;
+  bg: string;
+  lines: Line[];
+  paths: MapPath[];
+  stations: Station[];
+  arrows: Arrow[];
+  icons: Icon[];
+  logos: Logo[];
+  labels: Label[];
+  legend: Legend;
+}
+
+/** 고를 수 있는 것의 종류와 그 내용. */
+export interface Items {
+  st: Station;
+  arr: Arrow;
+  lab: Label;
+  ico: Icon;
+  path: MapPath;
+  line: Line;
+  leg: Legend;
+}
+export type ItemKind = keyof Items;
+export type Selection = { [K in ItemKind]: { t: K; id: string } }[ItemKind];
+
+export type Tool = "sel" | "hand" | "line" | "st" | "arr" | "area" | "river" | "border" | "lab" | "ico";
+export type Tab = "prop" | "line" | "layer";
+export type Layer = "leg" | "lab" | "st" | "ico" | "arr" | "line" | "border" | "geo";
+
+export interface View {
+  x: number;
+  y: number;
+  k: number;
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 그리는 중인 선이나 땅. */
+export interface Draft {
+  k: PathKind;
+  line?: string;
+  color?: string;
+  pts: Point[];
+  rect?: boolean;
+  closed?: boolean;
+  /** 이어서 그리는 기존 구간 */
+  ext?: string;
+  rev?: boolean;
+}
+
+/** 화면에 그릴 글자 한 줄. */
+export interface TextRun {
+  t: string;
+  s: number;
+  w: number;
+  c: string;
+  x: number;
+  y: number;
+  a?: Align;
+  i?: boolean;
+}
+
+/** 어떤 점이 선의 어디에 붙어 있는지. i·j·t는 꺾은선 기준, v·u는 둥근 모서리 기준. */
+export interface Hit {
+  x: number;
+  y: number;
+  d: number;
+  q: MapPath;
+  i: number;
+  j: number;
+  t: number;
+  ang: number;
+  v?: number | null;
+  u?: number;
+}
+
+export interface Anchor extends Pick<Hit, "i" | "j" | "t" | "v" | "u"> {
+  id: string;
+  /** 기억할 때의 자리 */
+  o: Vec;
+}
+
+/** 선을 따라 움직이는 역이나 화살표. */
+export interface Rider {
+  p: Vec;
+  h: Anchor[];
+  set(map: MetroMap, to: Vec): void;
+}
+
+export type VertexRef = [pathId: string, index: number];
+
+/** 끌기를 시작할 때 고른 것과 그때의 값. */
+export interface Grabbed {
+  s: Selection;
+  v: Items[ItemKind];
+}
+
+interface DragBase {
+  /** 누른 화면 좌표와 지도 좌표 */
+  c: Vec;
+  p: Vec;
+  v0: View;
+  moved: boolean;
+  e: PointerEvent;
+  /** 끌기 전 지도(되돌리기용) */
+  pre?: string;
+  click?: boolean;
+  pick?: Selection;
+  add?: boolean;
+}
+export type Drag = DragBase &
+  (
+    | { t: "pan" | "tool"; rect?: boolean }
+    | { t: "vert"; q: string; i: number; tw: VertexRef[]; R: Rider[] }
+    | { t: "mid"; q: string; i: number }
+    | {
+        t: "seg";
+        q: string;
+        i: number;
+        j: number;
+        a: Point;
+        b: Point;
+        ta: VertexRef[];
+        tb: VertexRef[];
+        R: Rider[];
+      }
+    | { t: "whole"; q: string; o: Point[]; R: Rider[] }
+    | { t: "dot"; i: number }
+    | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[] }
+    | { t: "box"; b?: Box }
+  );
+
+/** 저장된 지도 한 건. */
+export interface SavedMap {
+  name: string;
+  json: string;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+/** Claude 안에서 열었을 때만 있는 저장·다운로드 기능. */
+export interface ClaudeUser {
+  id(): Promise<string | null>;
+}
+export interface ClaudeCollection {
+  get(): Promise<{ docs: { id: string; data(): Partial<SavedMap> }[] }>;
+  doc(id: string): { set(value: SavedMap): Promise<unknown> };
+}
+export interface ClaudeDb {
+  collection(path: string): ClaudeCollection;
+}
+export interface ClaudeDownloads {
+  save(file: { filename: string; data: string | Blob }): Promise<unknown>;
+}
+
+declare global {
+  interface Window {
+    claude?: {
+      use?(name: "db"): Promise<ClaudeDb | null>;
+      use?(name: "user"): Promise<ClaudeUser | null>;
+      use?(name: "downloads"): Promise<ClaudeDownloads | null>;
+    };
+  }
+}

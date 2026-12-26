@@ -1,0 +1,273 @@
+import type { Align, Line, MapPath, Point, Rider } from "./types";
+import { $ } from "./dom";
+import { LINE_STYLES, chipStyle, iconKinds, iconLabel, isBuiltin } from "./icons";
+import { draw } from "./render";
+import { ride, riders, twins } from "./riders";
+import {
+  LAYERS,
+  app,
+  commit,
+  getItem,
+  isSel,
+  lineOf,
+  locked,
+  onlySelected,
+  options,
+  pathOf,
+  updateUndoButtons,
+  visible,
+} from "./state";
+import { scheduleSave } from "./storage";
+import { HINT } from "./tools";
+import { PALETTE, esc, round1 } from "./util";
+
+const field = (k: string, l: string, v: unknown, ty = "text", x = "") =>
+  `<label class="f">${l}<input id="f-${k}" data-f="${k}" type="${ty}" value="${esc(v)}" ${x}></label>`;
+
+const rangeField = (k: string, l: string, v: number, a: number, b: number, s = 1) =>
+  field(k, `${l} <span data-out="${k}">${v}</span>`, v, "range", `min="${a}" max="${b}" step="${s}"`);
+
+const checkField = (k: string, l: string, v?: boolean) =>
+  `<label class="c"><input id="f-${k}" data-f="${k}" type="checkbox" ${v ? "checked" : ""}>${l}</label>`;
+
+const button = (a: string, l: string, c = "", x = "") =>
+  `<button class="b ${c}" data-a="${a}" ${x}>${l}</button>`;
+
+const segmented = <T extends string>(k: string, v: T, o: [T, string][]) =>
+  `<div class="seg">${o.map(([a, l]) => `<button data-set="${k}" data-val="${a}" aria-pressed="${a === v}">${l}</button>`).join("")}</div>`;
+
+const swatches = `<div class="sw">${PALETTE.map((c) => `<button data-set="color" data-val="${c}" style="background:${c}" aria-label="${c}"></button>`).join("")}</div>`;
+
+const alignField = (v: Align) =>
+  `<div class="f" style="font-size:13px;color:var(--ink2)">글자 정렬</div>` +
+  segmented<Align>("al", v, [
+    ["start", "왼쪽"],
+    ["middle", "가운데"],
+    ["end", "오른쪽"],
+  ]);
+
+function propsHtml() {
+  if (app.sel.length > 1) {
+    const n = app.sel.filter((s) => s.t == "st").length;
+    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", "환승역으로 묶기", "k")}</div><p class="n">고른 역 ${n}개를 검은 테두리 하나로 묶고, 점마다 노선 색을 넣어요.</p>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+  }
+  const s = app.sel[0];
+  if (!s || !getItem(s))
+    return `<h2>지도</h2>${field("name", "지도 이름", app.map.name)}<div class="g">${field("w", "너비", app.map.w, "number", 'min="200" max="8000"')}${field("h", "높이", app.map.h, "number", 'min="200" max="8000"')}</div>${field("bg", "바탕색", app.map.bg, "color")}
+ <h3>그리기</h3>${checkField("o-octo", "45° 각도에 맞추기", options.octo)}${checkField("o-grid", "10px 격자에 맞추기", options.grid)}${checkField("o-glue", "맞닿은 꼭짓점 함께 옮기기", options.glue)}
+ <h3>내 로고</h3><p class="n">고속열차나 회사 로고를 올려 아이콘처럼 쓸 수 있어요. 배경이 투명한 PNG나 SVG가 가장 깔끔해요.</p>${app.map.logos.map((l) => `<div class="row"><button class="m" data-uselogo="${l.id}" title="지도에 놓기">${iconLabel(l.id)}</button><button class="b d" data-rmlogo="${l.id}" aria-label="${esc(l.name)} 로고 삭제">삭제</button></div>`).join("")}<div class="bs">${button("logo", "로고 이미지 올리기")}</div>
+ <h3>밑그림</h3><p class="n">사진이나 스케치를 깔고 따라 그릴 수 있어요. 저장하거나 내보낼 때는 빠져요.</p>${app.underlay ? rangeField("o-under", "진하기", app.underlay.o, 0.05, 1, 0.05) : ""}<div class="bs">${button("img", app.underlay ? "이미지 바꾸기" : "이미지 깔기")}${app.underlay ? button("noimg", "빼기") : ""}</div>
+ <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 화면 이동, 고른 노선은 구간이 평행 이동</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>여러 개 고르기, 빈 곳에서 끌면 범위 선택</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
+  if (s.t == "st") {
+    const o = getItem(s)!;
+    return `<h2>역</h2>${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
+ <h3>이름 옆 아이콘</h3><div class="ics">${iconKinds()
+   .map(
+     (k) =>
+       `<button class="b" data-ic="${k}" aria-pressed="${(o.ic || []).includes(k)}">${iconLabel(k)}</button>`,
+   )
+   .join("")}</div><div class="bs">${button("logo", "로고 이미지 올리기")}</div>
+ <h3>역 모양</h3>${segmented("mk", o.mk, [
+   ["dot", "작은 점"],
+   ["ring", "고리"],
+   ["cap", "환승 캡슐"],
+ ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">흰 점을 끌어 각 노선 위에 놓으면 노선 색이 자동으로 들어가요.</p>` : ""}
+ <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : "<span>●</span>")).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+  }
+  if (s.t == "lab") {
+    const o = getItem(s)!;
+    return `<h2>지역 글자</h2>${field("ko", "이름", o.ko)}${field("en", "영문 이름", o.en)}${field("color", "색", o.color, "color")}${rangeField("size", "글자 크기", o.size, 10, 120)}${rangeField("wt", "굵기", o.wt, 300, 800, 100)}${alignField(o.al)}${checkField("it", "영문 기울임", o.it)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+  }
+  if (s.t == "ico") {
+    const o = getItem(s)!;
+    return `<h2>아이콘</h2><div class="ics">${iconKinds()
+      .map(
+        (k) =>
+          `<button class="b" data-set="kind" data-val="${k}" aria-pressed="${k == o.kind}">${iconLabel(k)}</button>`,
+      )
+      .join(
+        "",
+      )}</div><div class="bs">${button("logo", "로고 이미지 올리기")}</div>${isBuiltin(o.kind) ? field("color", "색", o.color, "color") : ""}${rangeField("size", "크기", o.size, 16, 160)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+  }
+  if (s.t == "arr")
+    return `<h2>방향 화살표</h2><p class="n">노선을 따라 끌어 옮기면 각도가 저절로 맞아요.</p><div class="bs">${button("rev", "반대로 돌리기", "k")}${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+  if (s.t == "leg") {
+    const o = getItem(s)!;
+    return `<h2>범례</h2><p class="n">이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${field("w", "너비", o.w, "number", 'min="60"')}${rangeField("s", "크기", o.s, 0.3, 2, 0.05)}<div class="bs">${button("del", "범례 숨기기")}</div>`;
+  }
+  if (s.t == "line") return lineHtml(getItem(s)!);
+  const o = getItem(s)!;
+  if (o.k == "line") {
+    const l = lineOf(o.line)!;
+    return `<h2>${esc(l.ko)} 구간</h2>${vertexFields(o)}<label class="f">속한 노선<select id="f-line" data-f="line">${app.map.lines.map((x) => `<option value="${esc(x.id)}" ${x.id == o.line ? "selected" : ""}>${esc(x.ko)}</option>`).join("")}</select></label>${checkField("closed", "순환선으로 닫기", o.closed)}<div class="bs">${button("par", "나란히 복제")}${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
+  }
+  return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
+}
+
+function lineHtml(l: Line) {
+  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${checkField("leg", "범례에 넣기", l.leg)}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+}
+
+function vertexFields(o: MapPath) {
+  const v = app.vertex != null ? o.pts[app.vertex] : undefined,
+    r = v ? v[2] || 0 : Math.max(...o.pts.map((p) => p[2] || 0));
+  return (
+    rangeField("r", v ? "이 모서리 둥글기" : "모든 모서리 둥글기", r, 0, 120) +
+    (v
+      ? `<div class="g">${field("vx", "X", round1(v[0]), "number")}${field("vy", "Y", round1(v[1]), "number")}</div>`
+      : `<p class="n">흰 네모를 누르면 모서리 하나만 고쳐요.</p>`)
+  );
+}
+
+const EYE =
+  '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+const LOCK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 018 0v4"/></svg>';
+
+const UPI = '<svg class="i" viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></svg>';
+
+const DNI = '<svg class="i" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg>';
+
+export function drawPanel() {
+  document
+    .querySelectorAll<HTMLElement>("#tabs button")
+    .forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab == app.tab)));
+  let h: string;
+  if (app.tab == "line")
+    h =
+      app.map.lines
+        .map(
+          (l, i) =>
+            `<div class="row ${isSel("line", l.id) ? "cur" : ""}"><button class="m" data-line="${esc(l.id)}"><i class="chip" style="background:${chipStyle(l)}"></i><span><b>${esc(l.ko) || "이름 없음"}</b><small>${esc(l.en)}</small></span></button><button class="q" data-mv="${i},-1" aria-label="위로" ${i ? "" : "disabled style=opacity:.2"}>${UPI}</button><button class="q" data-mv="${i},1" aria-label="아래로" ${i < app.map.lines.length - 1 ? "" : "disabled style=opacity:.2"}>${DNI}</button></div>`,
+        )
+        .join("") +
+      `<div class="bs">${button("newline", "새 노선 그리기", "k")}</div><p class="n">아래에 있는 노선이 겹칠 때 위에 그려져요. 범례도 이 순서를 따라요.</p>`;
+  else if (app.tab == "layer")
+    h =
+      LAYERS.map(
+        ([k, l]) =>
+          `<div class="row"><span class="m">${l}</span><button class="q ${visible[k] === false || (k == "leg" && !app.map.legend.on) ? "off" : ""}" data-vis="${k}" aria-label="${l} 보이기" title="보이기">${EYE}</button><button class="q ${locked[k] ? "" : "off"}" data-lock="${k}" aria-label="${l} 잠그기" title="잠그기">${LOCK}</button></div>`,
+      ).join("") +
+      `<p class="n">잠그면 지도에서 눌러도 골라지지 않아요. 숨긴 레이어는 내보낸 그림에서도 빠져요.</p>`;
+  else h = propsHtml();
+  $("#body").innerHTML = h;
+}
+
+export function drawToolStrip() {
+  const a = $("#act");
+  a.hidden = !(app.draft && !app.draft.rect);
+  if (app.draft && !a.hidden)
+    a.innerHTML =
+      (app.draft.pts.length > 1 ? `<button data-a="fin">그리기 끝내기</button>` : "<i></i>") +
+      `<button data-a="cancel">취소</button>`;
+  const s = $("#strip");
+  s.hidden = app.tool != "line" && app.tool != "ico";
+  if (!iconKinds().includes(app.iconKind)) app.iconKind = "air";
+  if (app.tool == "ico")
+    s.innerHTML =
+      iconKinds()
+        .map((k) => `<button data-ico="${k}" aria-pressed="${k == app.iconKind}">${iconLabel(k)}</button>`)
+        .join("") + `<button data-a="logo">+ 로고 올리기</button>`;
+  if (app.tool == "ico") {
+    const b = s.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (b) s.scrollLeft = b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2;
+  }
+  if (app.tool == "line")
+    s.innerHTML =
+      app.map.lines
+        .map(
+          (l) =>
+            `<button data-line="${esc(l.id)}" aria-pressed="${l.id == app.lineId}"><i style="background:${chipStyle(l)}"></i>${esc(l.ko)}</button>`,
+        )
+        .join("") + `<button data-a="newline">+ 새 노선</button>`;
+}
+
+export function refresh() {
+  draw();
+  drawPanel();
+  drawToolStrip();
+  $("#mapName").textContent = app.map.name;
+  updateUndoButtons();
+  $("#hint").textContent = HINT[app.tool] || "";
+  document
+    .querySelectorAll<HTMLElement>("[data-tool]")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));
+}
+
+let editing = false;
+
+/* 고치기 시작할 때 선 위에 있던 역들 */
+let editR: Rider[] = [];
+
+$("#body").addEventListener("focusin", () => (editing = false));
+
+const beginEdit = () => {
+  if (!editing) {
+    commit();
+    editing = true;
+    editR = riders();
+  }
+};
+
+$("#body").addEventListener("input", (e) => {
+  const i = e.target as HTMLInputElement,
+    k = i.dataset.f;
+  if (!k) return;
+  const v = i.type == "checkbox" ? i.checked : i.type == "number" || i.type == "range" ? +i.value : i.value,
+    out = $(`[data-out="${k}"]`);
+  if (out) out.textContent = String(v);
+  if (k == "o-under") {
+    if (app.underlay) app.underlay.o = Number(v);
+    draw();
+    return;
+  }
+  if (k.startsWith("o-")) {
+    options[k.slice(2) as keyof typeof options] = Boolean(v);
+    return;
+  }
+  if (i.type == "number" && (!i.value || !Number.isFinite(v))) return;
+  beginEdit();
+  const s = app.sel[0],
+    path = onlySelected("path"),
+    /* 입력칸 이름(data-f)이 곧 고칠 속성 이름이다 */
+    o = (s ? getItem(s) : app.map) as unknown as Record<string, unknown>;
+  if (path && k == "r") {
+    const o = path,
+      v = Number(i.value);
+    (app.vertex != null ? [o.pts[app.vertex]] : o.pts).forEach((p) => {
+      if (v) p[2] = v;
+      else p.length = 2 as Point["length"];
+    });
+    ride(editR);
+  } else if (path && app.vertex != null && (k == "vx" || k == "vy")) {
+    const o = path,
+      v = Number(i.value),
+      q = o.pts[app.vertex],
+      n = [k == "vx" ? v : q[0], k == "vy" ? v : q[1]];
+    for (const [id, j] of [...twins(o, q), [o.id, app.vertex] as const]) {
+      const w = pathOf(id)!.pts[j];
+      w[0] = n[0];
+      w[1] = n[1];
+    }
+    ride(editR);
+  } else if (!s && (k == "w" || k == "h")) {
+    if (Number(v) < 200 || Number(v) > 8000) return;
+    o[k] = v;
+  } else {
+    if (k == "w" && Number(v) <= 0) return;
+    o[k] = v;
+    if (k == "closed") ride(editR);
+  }
+  if (!s && k == "name") $("#mapName").textContent = String(v);
+  draw();
+  scheduleSave();
+});
+
+$("#body").addEventListener("change", (e) => {
+  const i = e.target as HTMLInputElement | HTMLSelectElement;
+  if (["checkbox", "range", "color", "select-one"].includes(i.type)) editing = false;
+  if (i.dataset.f == "line") {
+    app.lineId = i.value;
+    drawPanel();
+  }
+});

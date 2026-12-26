@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>지하철 노선도 편집기</title>
+<meta name="claude:search" content="지하철 노선도를 그리는 벡터 편집기. 노선, 지선, 환승역, 일방통행 화살표, 강과 호수, 행정 경계, 다국어 역명, 공항·항구·고속열차 아이콘, 점선 철도, 범례를 직접 끌어서 고치고 SVG·PNG·JSON으로 내보낸다. 검은 상단 바와 왼쪽 도구 막대, 가운데 지도, 오른쪽 속성 창으로 이루어져 있다. Metro map maker, transit map editor.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,300;1,400&family=Noto+Sans+KR:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/*STYLE*/</style>
+<div id="app">
+<header>
+<button id="mapBtn" aria-haspopup="true"><span id="mapName"></span><svg class="i" style="width:14px;height:14px;flex:none"><path d="M2 4l5 5 5-5"/></svg></button>
+<span id="stat" role="status"></span>
+<button class="icon" id="undo" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 010 12h-3"/></svg></button>
+<button class="icon" id="redo" aria-label="다시 실행" title="다시 실행 (Ctrl+Shift+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l5 5-5 5M20 10H10a6 6 0 000 12h3"/></svg></button>
+<button id="outBtn" aria-haspopup="true">내보내기</button>
+</header>
+<nav id="rail" aria-label="도구"></nav>
+<main id="stage"><svg id="map" role="application" aria-label="노선도 편집 화면"><g id="scene"></g><g id="hits"></g><g id="over"></g></svg>
+<div id="strip" hidden></div><div id="act" hidden></div><div id="hint"></div>
+<div id="zoom"><button id="zo" aria-label="축소">−</button><button id="zf" title="전체 보기 (0)">맞춤</button><button id="zi" aria-label="확대">+</button></div></main>
+<aside><div id="tabs" role="tablist"><button role="tab" data-tab="prop">속성</button><button role="tab" data-tab="line">노선</button><button role="tab" data-tab="layer">레이어</button></div><div id="body"></div></aside>
+</div>
+<div id="pop" class="pop" hidden></div><div id="toast" role="status"></div>
+<input type="file" id="fJson" accept=".json,application/json" hidden><input type="file" id="fImg" accept="image/*" hidden><input type="file" id="fLogo" accept="image/*" hidden>
+<script>/*SCRIPT*/</script>
+
+</body></html>
