@@ -15,7 +15,7 @@ import {
   steady,
 } from "./bundle";
 import { hostsOf, pathData, segsOf } from "./geometry";
-import { iconSvg, lineSvg } from "./icons";
+import { iconNote, iconRatio, iconSvg, lineSvg, usedIcons } from "./icons";
 import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
 import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
@@ -27,25 +27,48 @@ export const textSvg = (T: TextRun[]) =>
       `<text x="${round1(t.x)}" y="${round1(t.y)}" font-size="${round1(t.s)}" font-weight="${t.w}" fill="${t.c}" text-anchor="${t.a || "start"}"${t.i ? ' font-style="italic"' : ""} letter-spacing="${round1(-t.s * 0.02 * 10) / 10}">${esc(t.t)}</text>`,
   ).join("");
 
-export function legend(): { o: string; T: TextRun[]; h: number } | null {
+/** 범례의 그림과 글자, 실제로 놓인 자리. 숨겼거나 넣을 것이 없으면 null. */
+export function legend(): ({ o: string; T: TextRun[] } & Box) | null {
   const g = app.map.legend,
-    L = app.map.lines.filter((l) => l.leg);
-  if (!g.on || !L.length || visible.leg === false) return null;
+    L = app.map.lines.filter((l) => l.leg),
+    K = usedIcons().filter((i) => iconNote(i.k).on);
+  if (!g.on || !(L.length + K.length) || visible.leg === false) return null;
   const s = g.s,
-    h = (L.length * 88 + 22) * s,
+    h = ((L.length + K.length) * 88 + 22) * s,
+    /* 아이콘 줄이 늘어 지도 아래로 넘치면 위로 자란다 */
+    y0 = K.length ? Math.min(g.y, Math.max(8, app.map.h - 8 - h)) : g.y,
     T: TextRun[] = [];
-  let o = `<rect x="${g.x + 4 * s}" y="${g.y + 4 * s}" width="${g.w - 8 * s}" height="${h - 8 * s}" fill="#fff" stroke="#000" stroke-width="${8 * s}"/>`;
+  let o = "";
+  const name = (ko: string, en: string, x: number, y: number) => {
+    const r: TextRun[] = [];
+    if (ko) r.push({ t: ko, s: 38 * s, w: 800, c: "#000000", x, y: y + (en ? 37 : 49) * s });
+    if (en) r.push({ t: en, s: 26 * s, w: 500, c: "#000000", x, y: y + (ko ? 64 : 45) * s });
+    T.push(...r);
+    return boxOf(r)?.w ?? 0;
+  };
   L.forEach((l, i) => {
-    const y = g.y + (23 + i * 88) * s - 0;
+    const y = y0 + (23 + i * 88) * s - 0;
     o +=
       !l.sty || l.sty == "solid"
         ? `<rect x="${g.x + 31 * s}" y="${y}" width="${18 * s}" height="${72 * s}" fill="${l.color}"/>`
         : lineSvg(`M${g.x + 40 * s} ${y}v${72 * s}`, l.color, 18 * s, l.sty);
-    const x = g.x + 68 * s;
-    T.push({ t: l.ko, s: 38 * s, w: 800, c: "#000000", x, y: y + (l.en ? 37 : 49) * s });
-    if (l.en) T.push({ t: l.en, s: 26 * s, w: 500, c: "#000000", x, y: y + 64 * s });
+    name(l.ko, l.en, g.x + 68 * s, y);
   });
-  return { o, T, h };
+  let w = g.w;
+  K.forEach(({ k, c }, i) => {
+    /* 가로로 긴 로고는 조금 줄이고, 그 줄의 글자만 옆으로 민다 */
+    const z = Math.min(44, 132 / iconRatio(k)),
+      wide = Math.max(0, z * iconRatio(k) - 44),
+      y = y0 + (23 + (L.length + i) * 88) * s,
+      n = iconNote(k),
+      x = g.x + (68 + (wide && wide + 6)) * s;
+    o += iconSvg(k, g.x + (40 + wide / 2) * s, y + 36 * s, z * s, c);
+    w = Math.max(w, x - g.x + name(n.ko, n.en, x, y) + 24 * s);
+  });
+  o =
+    `<rect x="${g.x + 4 * s}" y="${y0 + 4 * s}" width="${w - 8 * s}" height="${h - 8 * s}" fill="#fff" stroke="#000" stroke-width="${8 * s}"/>` +
+    o;
+  return { o, T, x: g.x, y: y0, w, h };
 }
 
 /* 색이 둘 이상이면 부채꼴로 나눈다 */
@@ -185,8 +208,7 @@ export function drawHits(L: ReturnType<typeof legend>) {
   if (ok("st"))
     for (const s of app.map.stations)
       o += `<path data-t="st" data-id="${esc(s.id)}" d="${markerPath(s)}" fill="none" stroke="transparent" stroke-linecap="round" stroke-width="${Math.max((s.mk == "dot" ? 20 : 35) * scaleOf(s), 20, 22 / app.view.k)}" pointer-events="stroke"/>`;
-  if (L && ok("leg"))
-    R("leg", "leg", { x: app.map.legend.x, y: app.map.legend.y, w: app.map.legend.w, h: L.h });
+  if (L && ok("leg")) R("leg", "leg", L);
   $("#hits").innerHTML = o;
   $("#hits").style.pointerEvents = app.tool == "sel" ? "" : "none";
 }
@@ -272,9 +294,7 @@ export function drawOverlay() {
         o += `<rect x="${b.x - 5 * z}" y="${b.y - 5 * z}" width="${b.w + 10 * z}" height="${b.h + 10 * z}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
     };
     if (s.t == "leg") {
-      const L = legend(),
-        g = app.map.legend;
-      if (L) bx({ x: g.x, y: g.y, w: g.w, h: L.h });
+      bx(legend());
     }
     if (s.t == "lab") {
       const v = getItem(s);

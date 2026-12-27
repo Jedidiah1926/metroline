@@ -1,5 +1,5 @@
 import type { BuiltinIcon, Line, LineStyle, Logo } from "./types";
-import { app } from "./state";
+import { app, visible } from "./state";
 import { esc, uid } from "./util";
 
 /* [이름, 바탕색, 그림] */
@@ -38,6 +38,34 @@ const logoOf = (k: string) => app.map.logos.find((l) => l.id === k);
 export const iconKinds = (): string[] => [...Object.keys(ICONS), ...app.map.logos.map((l) => l.id)];
 
 export const iconRatio = (k: string) => logoOf(k)?.ar || 1;
+
+const ENGLISH: Record<BuiltinIcon, string> = {
+  air: "Airport",
+  port: "Port",
+  hsr: "High-speed Rail",
+  rail: "Railway",
+};
+
+/** 범례에 쓸 아이콘의 뜻. 고치지 않았으면 기본 이름 */
+export const iconNote = (k: string) => {
+  const n = app.map.legend.ic?.[k];
+  return {
+    ko: n?.ko ?? (isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
+    en: n?.en ?? (isBuiltin(k) ? ENGLISH[k] : ""),
+    on: !n?.off,
+  };
+};
+
+/** 지금 지도에 보이는 아이콘의 종류와 색. */
+export function usedIcons(): { k: string; c?: string }[] {
+  const at = visible.st === false ? [] : app.map.stations.flatMap((s) => s.ic || []),
+    free = visible.ico === false ? [] : app.map.icons;
+  return iconKinds().flatMap((k) => {
+    if (at.includes(k)) return [{ k }];
+    const i = free.find((i) => i.kind == k);
+    return i ? [{ k, c: i.color }] : [];
+  });
+}
 
 export const LOGO_SRC = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/;
 

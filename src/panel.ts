@@ -3,7 +3,7 @@ import { type Order, cellsOf, linesOf, nearLines, ordersAt, ordersOf, together }
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
-import { LINE_STYLES, chipStyle, iconKinds, iconLabel, isBuiltin } from "./icons";
+import { LINE_STYLES, chipStyle, iconKinds, iconLabel, iconNote, isBuiltin, usedIcons } from "./icons";
 import { draw } from "./render";
 import { ride, riders, twins } from "./riders";
 import {
@@ -92,13 +92,14 @@ function propsHtml() {
       )
       .join(
         "",
-      )}</div><div class="bs">${button("logo", "로고 이미지 올리기")}</div>${isBuiltin(o.kind) ? field("color", "색", o.color, "color") : ""}${rangeField("size", "크기", o.size, 16, 160)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+      )}</div><div class="bs">${button("logo", "로고 이미지 올리기")}</div>${isBuiltin(o.kind) ? field("color", "색", o.color, "color") : ""}${rangeField("size", "크기", o.size, 16, 160)}${noteFields(o.kind)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   }
   if (s.t == "arr")
     return `<h2>방향 화살표</h2><p class="n">노선을 따라 끌어 옮기면 각도가 저절로 맞아요.</p><div class="bs">${button("rev", "반대로 돌리기", "k")}${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   if (s.t == "leg") {
-    const o = getItem(s)!;
-    return `<h2>범례</h2><p class="n">이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${field("w", "너비", o.w, "number", 'min="60"')}${rangeField("s", "크기", o.s, 0.3, 2, 0.05)}<div class="bs">${button("del", "범례 숨기기")}</div>`;
+    const o = getItem(s)!,
+      icons = usedIcons();
+    return `<h2>범례</h2><p class="n">노선의 이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${field("w", "너비", o.w, "number", 'min="60"')}${rangeField("s", "크기", o.s, 0.3, 2, 0.05)}${icons.length ? `<h3>아이콘 뜻</h3><p class="n">지도에 쓴 아이콘이 저절로 들어가요.</p>${icons.map(({ k }) => noteFields(k, true)).join("")}` : ""}<div class="bs">${button("del", "범례 숨기기")}</div>`;
   }
   if (s.t == "line") return lineHtml(getItem(s)!);
   const o = getItem(s)!;
@@ -115,6 +116,12 @@ function propsHtml() {
   }
   return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
 }
+
+/* 아이콘이 범례에 어떻게 나올지 */
+const noteFields = (k: string, title?: boolean) => {
+  const n = iconNote(k);
+  return `${title ? `<div class="row"><span class="m">${iconLabel(k)}</span></div>` : ""}${checkField(`li-on-${k}`, "범례에 넣기", n.on)}<div class="g">${field(`li-ko-${k}`, "범례 이름", n.ko)}${field(`li-en-${k}`, "영문", n.en)}</div>`;
+};
 
 function lineHtml(l: Line) {
   return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${checkField("leg", "범례에 넣기", l.leg)}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
@@ -282,6 +289,18 @@ $("#body").addEventListener("input", (e) => {
   }
   if (k.startsWith("o-")) {
     options[k.slice(2) as keyof typeof options] = Boolean(v);
+    return;
+  }
+  const li = /^li-(ko|en|on)-(.+)$/.exec(k);
+  if (li) {
+    beginEdit();
+    const g = app.map.legend,
+      n = { ...g.ic?.[li[2]] };
+    if (li[1] == "on") n.off = !v;
+    else n[li[1] as "ko" | "en"] = String(v);
+    g.ic = { ...g.ic, [li[2]]: n };
+    draw();
+    scheduleSave();
     return;
   }
   if (i.type == "number" && (!i.value || !Number.isFinite(v))) return;

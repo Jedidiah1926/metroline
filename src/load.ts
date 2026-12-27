@@ -1,4 +1,15 @@
-import type { Align, LineStyle, MapPath, Marker, MetroMap, PathKind, Point, Station, Vec } from "./types";
+import type {
+  Align,
+  IconNote,
+  LineStyle,
+  MapPath,
+  Marker,
+  MetroMap,
+  PathKind,
+  Point,
+  Station,
+  Vec,
+} from "./types";
 import { hostsOf, onCurve, project, segsOf } from "./geometry";
 import { ICONS, LINE_STYLES, LOGO_SRC, isBuiltin } from "./icons";
 import { blank } from "./samples";
@@ -307,6 +318,18 @@ export function parseMap(raw: unknown): MetroMap {
     w: numOr(g.w, 400),
     s: numOr(g.s, 1),
   };
+  const notes = Object.entries((g.ic as Record<string, Raw>) || {}).filter(([k, n]) => kind(k) && n);
+  if (notes.length)
+    M.legend.ic = Object.fromEntries(
+      notes.map(([k, n]): [string, IconNote] => [
+        k,
+        {
+          ...(n.ko != null ? { ko: s(n.ko) } : {}),
+          ...(n.en != null ? { en: s(n.en) } : {}),
+          ...(n.off ? { off: true } : {}),
+        },
+      ]),
+    );
   return heal(M);
 }
 

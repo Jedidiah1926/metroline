@@ -12,8 +12,7 @@ export async function renderPng(k: number): Promise<Blob> {
   const c = document.createElement("canvas");
   c.width = Math.round(app.map.w * k);
   c.height = Math.round(app.map.h * k);
-  const x = c.getContext("2d")!,
-    L = legend();
+  const x = c.getContext("2d")!;
   const im = (s: string) =>
     new Promise<void>((ok, no) => {
       const i = new Image();
@@ -36,31 +35,40 @@ export async function renderPng(k: number): Promise<Blob> {
     }
     x.restore();
   };
-  const T = allTexts();
+  /* 로고는 그림에서 빼 두었다가 따로 그린다 */
+  type Logos = NonNullable<typeof app.logoSink>;
+  const collect = <R>(f: () => R): [R, Logos] => {
+    const logos: Logos = [];
+    app.logoSink = logos;
+    try {
+      return [f(), logos];
+    } finally {
+      app.logoSink = null;
+    }
+  };
+  const paste = async (logos: Logos) => {
+    for (const l of logos) {
+      const i = new Image();
+      i.src = l.src;
+      await i.decode();
+      x.imageSmoothingQuality = "high";
+      x.drawImage(i, l.x * k, l.y * k, l.w * k, l.h * k);
+    }
+  };
+  const T = allTexts(),
+    [base, onMap] = collect(mapSvg),
+    [L, onLegend] = collect(legend);
   await Promise.all(
     [...new Set([...T, ...(L ? L.T : [])].map((t) => fontOf(t)))].map((f) =>
       document.fonts.load(f, "가A").catch(() => []),
     ),
   );
-  const logos: NonNullable<typeof app.logoSink> = [];
-  app.logoSink = logos;
-  let base: string;
-  try {
-    base = mapSvg();
-  } finally {
-    app.logoSink = null;
-  }
   await im(base);
-  for (const l of logos) {
-    const i = new Image();
-    i.src = l.src;
-    await i.decode();
-    x.imageSmoothingQuality = "high";
-    x.drawImage(i, l.x * k, l.y * k, l.w * k, l.h * k);
-  }
+  await paste(onMap);
   tx(T);
   if (L) {
     await im(L.o);
+    await paste(onLegend);
     tx(L.T);
   }
   return new Promise((ok, no) =>

@@ -362,6 +362,6 @@ export function newLine() {
   app.lineId = l.id;
   const g = app.map.legend,
     L = legend();
-  if (L && g.y + L.h > app.map.h - 8) g.y = Math.max(8, Math.round(app.map.h - 8 - L.h));
+  if (L && Math.max(g.y, L.y) + L.h > app.map.h - 8) g.y = Math.max(8, Math.round(app.map.h - 8 - L.h));
   return l;
 }

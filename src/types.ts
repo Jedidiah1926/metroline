@@ -115,6 +115,13 @@ export interface Legend {
   y: number;
   w: number;
   s: number;
+  /** 아이콘 종류마다 범례에 쓸 말. 없으면 기본 이름으로 넣는다 */
+  ic?: Record<string, IconNote>;
+}
+export interface IconNote {
+  ko?: string;
+  en?: string;
+  off?: boolean;
 }
 
 /** 저장하고 내보내는 지도 전체. */
