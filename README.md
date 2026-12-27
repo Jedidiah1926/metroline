@@ -25,4 +25,5 @@ npm run check   # 타입과 코드 모양을 검사합니다
 | `pointer.ts`, `keyboard.ts`, `tools.ts`, `edit.ts` | 마우스·터치·키보드 조작 |
 | `panel.ts`, `actions.ts`, `popup.ts`, `mapmenu.ts` | 오른쪽 패널과 메뉴 |
 | `load.ts`, `storage.ts`, `exporting.ts` | 불러오기, 저장, 내보내기 |
-| `samples.ts` | 예시 지도 |
+| `shape.ts` | 동그라미로 만들기, 구간 나누기, 노선 번호 달기 |
+| `samples.ts`, `seoul.ts` | 예시 지도 |

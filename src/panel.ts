@@ -3,7 +3,18 @@ import { type Order, cellsOf, linesOf, nearLines, ordersAt, ordersOf, together }
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
-import { LINE_STYLES, chipStyle, iconKinds, iconLabel, iconNote, isBuiltin, usedIcons } from "./icons";
+import {
+  LINE_STYLES,
+  chipStyle,
+  iconKinds,
+  iconLabel,
+  iconNote,
+  isBuiltin,
+  signLine,
+  signOf,
+  usedIcons,
+} from "./icons";
+import { segsOf } from "./geometry";
 import { draw } from "./render";
 import { ride, riders, twins } from "./riders";
 import {
@@ -27,6 +38,10 @@ import { PALETTE, esc, round1 } from "./util";
 
 const field = (k: string, l: string, v: unknown, ty = "text", x = "") =>
   `<label class="f">${l}<input id="f-${k}" data-f="${k}" type="${ty}" value="${esc(v)}" ${x}></label>`;
+
+/* 엔터로 줄을 바꿀 수 있는 칸 */
+const linesField = (k: string, l: string, v: string) =>
+  `<label class="f">${l}<textarea id="f-${k}" data-f="${k}" rows="${Math.min(4, v.split("\n").length)}">${esc(v)}</textarea></label>`;
 
 const rangeField = (k: string, l: string, v: number, a: number, b: number, s = 1) =>
   field(k, `${l} <span data-out="${k}">${v}</span>`, v, "range", `min="${a}" max="${b}" step="${s}"`);
@@ -66,7 +81,7 @@ function propsHtml() {
  <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
   if (s.t == "st") {
     const o = getItem(s)!;
-    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${app.map.stations.length > 1 ? `<div class="bs">${button("gather", "다른 역과 합치기")}</div>` : ""}${stationOrder(o)}${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
+    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${app.map.stations.length > 1 ? `<div class="bs">${button("gather", "다른 역과 합치기")}</div>` : ""}${stationOrder(o)}${linesField("ko", "역 이름 (엔터로 줄 바꿈)", o.ko)}${linesField("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
  <h3>이름 옆 아이콘</h3><div class="ics">${iconKinds()
    .map(
      (k) =>
@@ -81,10 +96,13 @@ function propsHtml() {
   }
   if (s.t == "lab") {
     const o = getItem(s)!;
-    return `<h2>지역 글자</h2>${field("ko", "이름", o.ko)}${field("en", "영문 이름", o.en)}${field("color", "색", o.color, "color")}${rangeField("size", "글자 크기", o.size, 10, 120)}${rangeField("wt", "굵기", o.wt, 300, 800, 100)}${alignField(o.al)}${checkField("it", "영문 기울임", o.it)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+    return `<h2>지역 글자</h2>${field("ko", "이름", o.ko)}${field("en", "영문 이름", o.en)}${field("color", "색", o.color, "color")}${rangeField("size", "글자 크기", o.size, 10, 120)}${rangeField("wt", "굵기", o.wt, 300, 800, 100)}${rangeField("rot", "기울기", o.rot || 0, -90, 90, 5)}${alignField(o.al)}${checkField("it", "영문 기울임", o.it)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   }
   if (s.t == "ico") {
-    const o = getItem(s)!;
+    const o = getItem(s)!,
+      l = signLine(o.kind);
+    if (l)
+      return `<h2>노선 번호</h2><p class="n">${esc(l.ko)}의 번호예요. 고치면 이 노선의 번호가 모두 바뀌어요.</p>${signField(l)}${rangeField("size", "크기", o.size, 16, 160)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
     return `<h2>아이콘</h2><div class="ics">${iconKinds()
       .map(
         (k) =>
@@ -99,7 +117,7 @@ function propsHtml() {
   if (s.t == "leg") {
     const o = getItem(s)!,
       icons = usedIcons();
-    return `<h2>범례</h2><p class="n">노선의 이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${field("w", "너비", o.w, "number", 'min="60"')}${rangeField("s", "크기", o.s, 0.3, 2, 0.05)}${icons.length ? `<h3>아이콘 뜻</h3><p class="n">지도에 쓴 아이콘이 저절로 들어가요.</p>${icons.map(({ k }) => noteFields(k, true)).join("")}` : ""}<div class="bs">${button("del", "범례 숨기기")}</div>`;
+    return `<h2>범례</h2><p class="n">노선의 이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${field("w", "너비", o.w, "number", 'min="60"')}${rangeField("s", "크기", o.s, 0.3, 2, 0.05)}${rangeField("cols", "단 수", o.cols || 1, 1, 8)}${checkField("row", "노선 번호와 가로 선으로 촘촘하게", o.row)}${icons.length ? `<h3>아이콘 뜻</h3><p class="n">지도에 쓴 아이콘이 저절로 들어가요.</p>${icons.map(({ k }) => noteFields(k, true)).join("")}` : ""}<div class="bs">${button("del", "범례 숨기기")}</div>`;
   }
   if (s.t == "line") return lineHtml(getItem(s)!);
   const o = getItem(s)!;
@@ -112,9 +130,21 @@ function propsHtml() {
       .map((x) => `<option value="${esc(x.id)}">${esc(x.ko)}</option>`)
       .join(
         "",
-      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
+      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}${l.wip ? "" : checkField("wip", "건설 중인 구간", o.wip)}${pathTools(o)}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
   }
   return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
+}
+
+const signField = (l: Line) =>
+  field("sign", "번호나 짧은 이름", l.sign || "", "text", `maxlength="12" placeholder="${esc(signOf(l))}"`);
+
+/* 고른 꼭짓점에서 나누거나, 닫힌 선을 동그라미로 */
+function pathTools(o: MapPath) {
+  const v = app.vertex,
+    cut = v != null && !o.closed && v > 0 && v < o.pts.length - 1;
+  return cut || o.closed
+    ? `<div class="bs">${cut ? button("cut", "여기서 구간 나누기") : button("circle", "동그라미로 만들기")}</div>${cut ? `<p class="n">나누면 한쪽만 건설 중으로 바꾸거나 지울 수 있어요.</p>` : ""}`
+    : "";
 }
 
 /* 아이콘이 범례에 어떻게 나올지 */
@@ -124,7 +154,7 @@ const noteFields = (k: string, title?: boolean) => {
 };
 
 function lineHtml(l: Line) {
-  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${checkField("leg", "범례에 넣기", l.leg)}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p><div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
 }
 
 const lineChip = (l: Line) => `<i class="chip" style="background:${chipStyle(l)}"></i>${esc(l.ko)}`;
@@ -165,9 +195,14 @@ function stopsHtml(s: Station) {
 
 function vertexFields(o: MapPath) {
   const v = app.vertex != null ? o.pts[app.vertex] : undefined,
-    r = v ? v[2] || 0 : Math.max(...o.pts.map((p) => p[2] || 0));
+    r = v ? v[2] || 0 : Math.max(...o.pts.map((p) => p[2] || 0)),
+    /* 큰 선은 크게 굽힐 수 있게, 가장 긴 변의 절반까지 */
+    most = Math.max(
+      ...segsOf(o).map(([i, j]) => Math.hypot(o.pts[i][0] - o.pts[j][0], o.pts[i][1] - o.pts[j][1])),
+    ),
+    max = Math.max(120, Math.ceil(r), Math.ceil(most / 2));
   return (
-    rangeField("r", v ? "이 모서리 둥글기" : "모든 모서리 둥글기", r, 0, 120) +
+    rangeField("r", v ? "이 모서리 둥글기" : "모든 모서리 둥글기", r, 0, max) +
     (v
       ? `<div class="g">${field("vx", "X", round1(v[0]), "number")}${field("vy", "Y", round1(v[1]), "number")}</div>`
       : `<p class="n">흰 네모를 누르면 모서리 하나만 고쳐요.</p>`)
@@ -342,6 +377,9 @@ $("#body").addEventListener("input", (e) => {
       w[1] = n[1];
     }
     ride(editR);
+  } else if (k == "sign") {
+    const l = s?.t == "ico" ? signLine(getItem(s)!.kind) : s?.t == "line" ? getItem(s) : null;
+    if (l) l.sign = String(v).trim();
   } else if (!s && (k == "w" || k == "h")) {
     if (Number(v) < 200 || Number(v) > 8000) return;
     o[k] = v;
@@ -363,6 +401,7 @@ $("#body").addEventListener("change", (e) => {
     if (p) addAlong(p, i.value);
     return;
   }
+  if (["wip", "row"].includes(i.dataset.f || "")) drawPanel();
   if (i.dataset.f == "line") {
     app.lineId = i.value;
     drawPanel();

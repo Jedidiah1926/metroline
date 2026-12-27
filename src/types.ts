@@ -13,7 +13,7 @@ export type SnapPoint = Point & {
 };
 
 export type Align = "start" | "middle" | "end";
-export type LineStyle = "solid" | "dash" | "rail";
+export type LineStyle = "solid" | "dash" | "rail" | "twin";
 export type PathKind = "line" | "area" | "river" | "border";
 export type Marker = "dot" | "ring" | "cap";
 export type BuiltinIcon = keyof typeof ICONS;
@@ -25,6 +25,12 @@ export interface Line {
   color: string;
   w: number;
   sty?: LineStyle;
+  /** 작은 역을 노선 색 고리로 그릴지 */
+  ring?: boolean;
+  /** 노선 전체가 건설 중인지 */
+  wip?: boolean;
+  /** 동그라미 안에 쓸 번호나 짧은 이름. 없으면 노선 이름에서 딴다 */
+  sign?: string;
   /** 범례에 넣을지 */
   leg: boolean;
 }
@@ -39,6 +45,8 @@ export interface MapPath {
   w?: number;
   pts: Point[];
   closed: boolean;
+  /** 이 구간만 건설 중인지 */
+  wip?: boolean;
   /** 함께 달리는 다른 선을 이 선의 오른쪽(1)이나 왼쪽(-1)에 두기로 정한 것 */
   side?: Record<string, number>;
 }
@@ -81,6 +89,7 @@ export interface Arrow {
 
 export interface Icon {
   id: string;
+  /** 기본 아이콘 이름, 로고 id("u-…"), 또는 노선 번호("n-" 뒤에 노선 id) */
   kind: string;
   x: number;
   y: number;
@@ -107,6 +116,8 @@ export interface Label {
   al: Align;
   it: boolean;
   wt: number;
+  /** 기울기. 도 단위 */
+  rot?: number;
 }
 
 export interface Legend {
@@ -115,6 +126,10 @@ export interface Legend {
   y: number;
   w: number;
   s: number;
+  /** 몇 단으로 나눌지 */
+  cols?: number;
+  /** 노선 번호와 가로 선으로 촘촘하게 보일지 */
+  row?: boolean;
   /** 아이콘 종류마다 범례에 쓸 말. 없으면 기본 이름으로 넣는다 */
   ic?: Record<string, IconNote>;
 }
@@ -194,6 +209,8 @@ export interface TextRun {
   y: number;
   a?: Align;
   i?: boolean;
+  /** 기울기와 그 중심 */
+  rot?: { a: number; x: number; y: number };
 }
 
 /** 어떤 점이 선의 어디에 붙어 있는지. i·j·t는 꺾은선 기준, v·u는 둥근 모서리 기준. */

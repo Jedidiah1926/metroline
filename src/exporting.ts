@@ -31,7 +31,14 @@ export async function renderPng(k: number): Promise<Blob> {
       x.fillStyle = t.c;
       x.textAlign = t.a == "middle" ? "center" : t.a == "end" ? "right" : "left";
       if ("letterSpacing" in x) x.letterSpacing = -t.s * 0.02 + "px";
+      x.save();
+      if (t.rot) {
+        x.translate(t.rot.x, t.rot.y);
+        x.rotate((t.rot.a * Math.PI) / 180);
+        x.translate(-t.rot.x, -t.rot.y);
+      }
       x.fillText(t.t, t.x, t.y);
+      x.restore();
     }
     x.restore();
   };

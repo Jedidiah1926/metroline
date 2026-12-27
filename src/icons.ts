@@ -1,6 +1,6 @@
-import type { BuiltinIcon, Line, LineStyle, Logo } from "./types";
-import { app, visible } from "./state";
-import { esc, uid } from "./util";
+import type { BuiltinIcon, Line, LineStyle, Logo, MapPath, TextRun } from "./types";
+import { app, lineOf, visible } from "./state";
+import { esc, round1, round2, uid } from "./util";
 
 /* [이름, 바탕색, 그림] */
 export const ICONS = {
@@ -46,22 +46,78 @@ const ENGLISH: Record<BuiltinIcon, string> = {
   rail: "Railway",
 };
 
+/* ---- 노선 번호 동그라미 ---- */
+
+export const signKind = (l: Line) => "n-" + l.id;
+
+/** 노선 굵기에 어울리는 동그라미 크기. */
+export const signSize = (l: Line) => Math.round(Math.max(36, Math.min(80, l.w * 3.4)));
+
+/** 노선 번호 아이콘이면 그 노선. */
+export const signLine = (k: string) => (k.startsWith("n-") ? lineOf(k.slice(2)) : undefined);
+
+/** 동그라미 안에 쓸 말. 적어 두지 않았으면 이름에서 딴다: 2호선은 2, 경의중앙선은 경의 중앙. */
+export function signOf(l: Line) {
+  if (l.sign) return l.sign;
+  const n = /^(\d+)호선$/.exec(l.ko.trim());
+  if (n) return n[1];
+  const t = l.ko.replace(/(호?선|경전철|철도|라인)$/, "").replace(/[\s·・]+/g, "") || l.ko;
+  return t.length < 4 ? t : t.slice(0, 2) + " " + t.slice(2, 4);
+}
+
+/** 아직 짓고 있는 구간인지. */
+export const underWork = (p: MapPath) => !!(p.wip || lineOf(p.line)?.wip);
+
+const signSvg = (l: Line, x: number, y: number, z: number) =>
+  `<circle cx="${round1(x)}" cy="${round1(y)}" r="${round1(z / 2)}" fill="${l.color}"/>`;
+
+/** 동그라미 안의 글자. 띄어쓰기가 있으면 두 줄로 쓴다. */
+export function signText(l: Line, x: number, y: number, z: number): TextRun[] {
+  const W = signOf(l).trim().split(/\s+/).filter(Boolean),
+    R = W.length > 2 ? [W[0], W.slice(1).join(" ")] : W,
+    /* 한글은 정사각형, 숫자와 로마자는 그 0.6배쯤 차지한다 */
+    wide = Math.max(1, ...R.map((t) => [...t].reduce((n, c) => n + (c > "\u2e80" ? 0.92 : 0.62), 0))),
+    s = Math.min(z * (R.length > 1 ? 0.36 : 0.62), (z * (R.length > 1 ? 0.76 : 0.84)) / wide),
+    [r, g, b] = [1, 3, 5].map((i) => parseInt(l.color.slice(i, i + 2), 16)),
+    c = r * 0.3 + g * 0.59 + b * 0.11 > 205 ? "#000000" : "#FFFFFF";
+  return R.map((t, i) => ({
+    t,
+    s: round2(s),
+    w: 700,
+    c,
+    x: round1(x),
+    y: round1(y + s * 0.36 + (i - (R.length - 1) / 2) * s * 1.06),
+    a: "middle",
+  }));
+}
+
+/* ---- 건설 중인 선 ---- */
+
+export const wipWidth = (w: number) => Math.max(2, w * 0.3);
+
+/** 아직 짓고 있는 구간: 노선 색의 가는 점선. */
+export const wipSvg = (d: string, c: string, w: number) => {
+  const t = round2(wipWidth(w));
+  return `<path d="${d}" fill="none" stroke-linejoin="round" stroke="${c}" stroke-width="${t}" stroke-dasharray="${round2(t * 2.4)} ${round2(t * 1.7)}"/>`;
+};
+
 /** 범례에 쓸 아이콘의 뜻. 고치지 않았으면 기본 이름 */
 export const iconNote = (k: string) => {
   const n = app.map.legend.ic?.[k];
   return {
-    ko: n?.ko ?? (isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
-    en: n?.en ?? (isBuiltin(k) ? ENGLISH[k] : ""),
+    ko: n?.ko ?? (k == "wip" ? "건설 중" : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
+    en: n?.en ?? (k == "wip" ? "Under Construction" : isBuiltin(k) ? ENGLISH[k] : ""),
     on: !n?.off,
   };
 };
 
-/** 지금 지도에 보이는 아이콘의 종류와 색. */
+/** 지금 지도에 보이는 아이콘의 종류와 색. 건설 중인 구간이 있으면 "wip"도 들어간다. */
 export function usedIcons(): { k: string; c?: string }[] {
   const at = visible.st === false ? [] : app.map.stations.flatMap((s) => s.ic || []),
     free = visible.ico === false ? [] : app.map.icons;
-  return iconKinds().flatMap((k) => {
-    if (at.includes(k)) return [{ k }];
+  const wip = visible.line !== false && app.map.paths.some((p) => p.k == "line" && underWork(p));
+  return [...(wip ? ["wip"] : []), ...iconKinds()].flatMap((k) => {
+    if (k == "wip" || at.includes(k)) return [{ k }];
     const i = free.find((i) => i.kind == k);
     return i ? [{ k, c: i.color }] : [];
   });
@@ -82,6 +138,9 @@ export function iconSvg(k: string, x: number, y: number, z: number, c?: string):
     }
     return `<image x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" preserveAspectRatio="none" xlink:href="${L.src}"/>`;
   }
+  if (k == "wip") return wipSvg(`M${f(x - z / 2)} ${f(y)}h${f(z)}`, "#6B747D", z / 3);
+  const n = signLine(k);
+  if (n) return signSvg(n, x, y, z);
   if (!isBuiltin(k)) return "";
   c ??= ICONS[k][1];
   return `<g transform="translate(${f(x - z / 2)} ${f(y - z / 2)}) scale(${Math.round((z / 32) * 1000) / 1000})"><rect width="32" height="32" rx="7" fill="${c}"/><g transform="translate(4 4)">${ICONS[k][2](c)}</g></g>`;
@@ -91,7 +150,7 @@ export const iconLabel = (k: string) => {
   const L = logoOf(k);
   return L
     ? `<img src="${L.src}" alt="" style="height:24px;max-width:64px;object-fit:contain;flex:none"><span class="el">${esc(L.name)}</span>`
-    : `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(k, 12, 12, 24)}</svg>${isBuiltin(k) ? ICONS[k][0] : ""}`;
+    : `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(k, 12, 12, 24)}</svg>${isBuiltin(k) ? ICONS[k][0] : k == "wip" ? "건설 중인 구간" : ""}`;
 };
 
 /* 로고는 작게 줄여 담아 저장 공간을 아낀다 */
@@ -135,11 +194,12 @@ export async function readLogo(f: File): Promise<Logo> {
   }
 }
 
-/* 실선, 점선, 철도 무늬(테두리 안에 흰 토막) */
+/* 실선, 점선, 철도 무늬(테두리 안에 흰 토막), 두 줄(속이 흰 선) */
 export const LINE_STYLES: [LineStyle, string][] = [
   ["solid", "실선"],
   ["dash", "점선"],
   ["rail", "철도 무늬"],
+  ["twin", "두 줄"],
 ];
 
 export function lineSvg(d: string, c: string, w: number, sty?: LineStyle) {
@@ -148,7 +208,10 @@ export function lineSvg(d: string, c: string, w: number, sty?: LineStyle) {
     return `<path ${a} stroke="${c}" stroke-width="${w}" stroke-dasharray="${w * 1.6} ${w}"/>`;
   if (sty == "rail")
     return `<path ${a} stroke="${c}" stroke-width="${w}"/><path ${a} stroke="#fff" stroke-width="${w * 0.56}" stroke-dasharray="${w * 1.6} ${w * 1.6}"/>`;
-  return `<path ${a} stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const body = `<path ${a} stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  return sty == "twin"
+    ? body + `<path ${a} stroke="#fff" stroke-width="${round2(w * 0.5)}" stroke-linecap="round"/>`
+    : body;
 }
 
 export const chipStyle = (l: Line) =>
@@ -156,4 +219,6 @@ export const chipStyle = (l: Line) =>
     ? `repeating-linear-gradient(${l.color} 0 6px,transparent 6px 10px)`
     : l.sty == "rail"
       ? `repeating-linear-gradient(#fff 0 5px,${l.color} 5px 10px);box-shadow:inset 0 0 0 2px ${l.color}`
-      : l.color;
+      : l.sty == "twin"
+        ? `linear-gradient(90deg,${l.color} 30%,#fff 30% 70%,${l.color} 70%)`
+        : l.color;

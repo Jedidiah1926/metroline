@@ -5,6 +5,7 @@ import { duplicate, order, removeSelected, split } from "./edit";
 import { cellsOf, linesOf, nearLines, scaleOf, setOrder, swapLines } from "./bundle";
 import { ICONS, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
+import { cutPath, signEnds, toCircle } from "./shape";
 import { closePop, openPop } from "./popup";
 import { app, commit, getItem, locked, onlySelected, stepHistory, visible } from "./state";
 import { linkSelected, makeTransfer, merge, spots, tidyMoved, tidyName, tidyNames } from "./stations";
@@ -53,6 +54,16 @@ const ACTIONS: Record<string, () => void> = {
     app.vertex = null;
     refresh();
   },
+  circle: toCircle,
+  cut: cutPath,
+  sign() {
+    const s = app.sel[0];
+    if (s?.t != "line") return;
+    app.iconKind = "n-" + s.id;
+    setTool("ico");
+    toast("번호를 놓을 곳을 누르세요");
+  },
+  signs: signEnds,
   fin() {
     finishDraft();
   },

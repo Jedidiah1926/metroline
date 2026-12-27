@@ -1,6 +1,7 @@
 import type { Box, Icon, Label, Station, TextRun } from "./types";
-import { markerPts, scaleOf } from "./bundle";
-import { iconRatio } from "./icons";
+import { markerPts, marksOf, scaleOf } from "./bundle";
+import { iconRatio, underWork } from "./icons";
+import { app } from "./state";
 import { FONT } from "./util";
 
 const measure = document.createElement("canvas").getContext("2d")!;
@@ -16,12 +17,16 @@ export function stationText(s: Station): TextRun[] {
   const r: TextRun[] = [],
     k = s.size > 25 ? 19 : (19 * s.size) / 23,
     b = Math.min(19, Math.max(k, 11)),
-    x = s.pts[0][0] + s.dx;
+    x = s.pts[0][0] + s.dx,
+    /* 아직 짓고 있는 역은 이름도 옅게 */
+    ink = app.map.paths.some(underWork) && marksOf(s).every((m) => m.wip) ? "#7A7F85" : "#000000";
   let y = s.pts[0][1] + s.dy;
-  const add = (t: string, z: number, w: number, c?: string) => {
-    if (!t) return;
-    if (r.length) y += z * 1.09;
-    r.push({ t, s: z, w, c: c || "#000000", x, y, a: s.al });
+  const add = (text: string, z: number, w: number, c?: string) => {
+    for (const t of text.split("\n")) {
+      if (!t) continue;
+      if (r.length) y += z * 1.09;
+      r.push({ t, s: z, w, c: c || ink, x, y, a: s.al });
+    }
   };
   add(s.ko, s.size, 700);
   add(s.koSub, b * 0.9, 700);
@@ -36,6 +41,7 @@ export function labelText(l: Label): TextRun[] {
     r: TextRun[] = [];
   if (l.ko) r.push({ ...base, t: l.ko, y: l.y });
   if (l.en) r.push({ ...base, t: l.en, y: l.y + (l.ko ? l.size : 0), i: l.it });
+  if (l.rot) for (const t of r) t.rot = { a: l.rot, x: l.x, y: l.y };
   return r;
 }
 

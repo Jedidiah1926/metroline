@@ -1,7 +1,7 @@
 import type { Line, MapPath, Vec } from "./types";
 import { shownPath } from "./bundle";
 import { corner, hostsOf, pathData, segsOf } from "./geometry";
-import { lineSvg } from "./icons";
+import { lineSvg, underWork, wipSvg } from "./icons";
 import { round1, round2 } from "./util";
 
 /*
@@ -99,8 +99,23 @@ function shared(P: Part[], Q: Part[]): Span[] {
 
 /** 노선 하나를 이루는 선들을 그린다. */
 export function lineSvgs(l: Line, paths: MapPath[]): string {
+  const later = paths.filter(underWork);
+  return (
+    later
+      .map(shownPath)
+      .map((q) => wipSvg(pathData(q.pts, q.closed), l.color, l.w))
+      .join("") + bodies(l, later.length ? paths.filter((q) => !underWork(q)) : paths)
+  );
+}
+
+function bodies(l: Line, paths: MapPath[]): string {
   const S = paths.map(shownPath),
     plain = (q: MapPath) => lineSvg(pathData(q.pts, q.closed), l.color, l.w, l.sty);
+  if (l.sty == "twin" && S.length > 1) {
+    /* 테두리를 모두 그린 뒤에 속을 비워야 갈라지는 곳이 막히지 않는다 */
+    const T = S.map((q) => plain(q).split(/(?<=\/>)/));
+    return T.map((t) => t[0]).join("") + T.map((t) => t[1]).join("");
+  }
   if ((l.sty != "rail" && l.sty != "dash") || S.length < 2) return S.map(plain).join("");
   const rail = l.sty == "rail",
     w = l.w,
