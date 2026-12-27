@@ -23,6 +23,8 @@ export const app: {
   sel: Selection[];
   /** 고른 꼭짓점 번호 */
   vertex: number | null;
+  /** 고른 범례 안에서 다시 고른 항목 */
+  leg: string | null;
   /** 합칠 역을 차례로 고르는 중 */
   gather: boolean;
   tool: Tool;
@@ -50,6 +52,7 @@ export const app: {
   mapId: "",
   sel: [],
   vertex: null,
+  leg: null,
   tool: "sel",
   gather: false,
   tab: "prop",

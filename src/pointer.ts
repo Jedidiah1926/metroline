@@ -5,7 +5,8 @@ import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
-import { CHIP, chipsAt, draw, drawOverlay, legend } from "./render";
+import { dropAt, itemAt, itemOf, legend, loosen, resize } from "./legend";
+import { CHIP, chipsAt, draw, drawOverlay } from "./render";
 import { addVertex, ride, riders, twins } from "./riders";
 import { GRID, snapStation, snapVertex, toGrid } from "./snap";
 import {
@@ -42,6 +43,7 @@ export function select(s?: Selection, add?: boolean) {
     app.gather = false;
   }
   app.vertex = null;
+  app.leg = null;
   if (s?.t == "path") {
     const p = pathOf(s.id);
     if (p?.k == "line") app.lineId = p.line;
@@ -115,6 +117,12 @@ svg.addEventListener("pointerdown", (e) => {
     };
     draw();
     drawPanel();
+    return;
+  }
+  const grip = T.closest<SVGElement>("[data-grip]"),
+    L = grip && legend();
+  if (L) {
+    app.drag = { ...D, t: "size", pre, d: grip.dataset.grip!, b: { x: L.x, y: L.y, w: L.w, h: L.h } };
     return;
   }
   if (m && only) {
@@ -201,8 +209,19 @@ svg.addEventListener("pointerdown", (e) => {
     refresh();
     return;
   }
+  /* 고른 범례를 한 번 더 누르면 그 안의 항목을 고른다. 항목을 고른 뒤에는 다른 항목도 바로 끈다 */
+  const hit = s.t == "leg" && onlySelected("leg") ? itemAt(p) : null,
+    inside = itemOf();
   if (!isSel(s.t, s.id)) select(s);
   else app.tab = "prop";
+  if (hit && inside) {
+    app.leg = hit;
+    app.drag = { ...D, t: "item", pre, k: hit };
+    draw();
+    drawPanel();
+    return;
+  }
+  app.leg = null;
   /* 지도 끝에 걸려 밀려나 있던 범례는 보이는 자리에서부터 끈다 */
   if (s.t == "leg") app.map.legend.y = Math.round(legend()?.y ?? app.map.legend.y);
   const txt = h.dataset.txt && app.sel.length == 1;
@@ -213,6 +232,7 @@ svg.addEventListener("pointerdown", (e) => {
     ...group(),
     /* 여럿 가운데 하나를 끌지 않고 누르기만 하면 그것만 고른다 */
     ...(app.sel.length > 1 ? { click: true, pick: s } : {}),
+    ...(hit ? { leg: hit } : {}),
   };
   draw();
   drawPanel();
@@ -241,6 +261,7 @@ svg.addEventListener("pointermove", (e) => {
   if (!drag.moved) {
     drag.moved = true;
     if (drag.pre) commit(drag.pre);
+    if (drag.t == "item") loosen();
   }
   const p = toMap(e.clientX, e.clientY),
     dx = p[0] - drag.p[0],
@@ -339,6 +360,12 @@ svg.addEventListener("pointermove", (e) => {
       }
       break;
     }
+    case "item":
+      app.guides = dropAt(drag.k, dx, dy, free);
+      break;
+    case "size":
+      resize(drag.b, drag.d, dx, dy);
+      break;
     case "dot": {
       const s = onlySelected("st")!,
         n = snapStation(p, free);
@@ -455,6 +482,11 @@ function pointerUp(e: PointerEvent) {
     if (!d.moved || d.e.pointerType != "mouse") clickTool(toMap(e.clientX, e.clientY), e);
     return;
   }
+  if (!d.moved && d.t == "obj" && d.leg) {
+    app.leg = d.leg;
+    refresh();
+    return;
+  }
   if (!d.moved && d.click && (d.t == "box" || d.pick)) {
     /* Shift를 누른 채 빈 곳을 누르면 고른 것을 그대로 둔다 */
     if (d.pick || !d.add) select(d.pick, d.add);
@@ -517,8 +549,8 @@ function doubleTap(e: PointerEvent) {
       refresh();
       scheduleSave();
     }
-  } else if (s?.t == "st" || s?.t == "lab") {
-    const i = $<HTMLInputElement>("#f-ko");
+  } else if (s?.t == "st" || s?.t == "lab" || itemOf()) {
+    const i = $<HTMLInputElement>(itemOf() ? '[data-f^="li-ko-"]' : "#f-ko");
     i?.focus();
     i?.select();
   }

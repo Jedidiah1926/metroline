@@ -1,6 +1,7 @@
 import type { Vec } from "./types";
 import { $, svg } from "./dom";
-import { draw, drawHits, drawOverlay, legend } from "./render";
+import { legend } from "./legend";
+import { draw, drawHits, drawOverlay } from "./render";
 import { app } from "./state";
 
 export function setView() {

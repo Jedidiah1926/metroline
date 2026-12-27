@@ -132,11 +132,35 @@ export interface Legend {
   row?: boolean;
   /** 아이콘 종류마다 범례에 쓸 말. 없으면 기본 이름으로 넣는다 */
   ic?: Record<string, IconNote>;
+  /** 손으로 정한 높이. 내용이 더 크면 내용을 따른다 */
+  h?: number;
+  /** 항목의 순서. 여기 없는 항목은 원래 이웃 옆에 들어간다 */
+  ord?: string[];
+  /** 자유롭게 놓은 항목의 자리. 범례의 왼쪽 위에서부터, 크기(s)를 곱하기 전 값 */
+  at?: Record<string, Vec>;
+  /** 직접 넣은 항목 */
+  add?: LegendMark[];
+  /** 바탕색, 테두리 색과 굵기. 바탕이 "none"이면 비운다 */
+  bg?: string;
+  bd?: string;
+  bw?: number;
 }
+/** 범례 항목 하나를 고친 내용. 아이콘은 그 종류, 노선은 "l-"+id, 직접 넣은 것은 "x-…"로 찾는다. */
 export interface IconNote {
   ko?: string;
   en?: string;
   off?: boolean;
+  /** 크기 배율 */
+  z?: number;
+  /** 글자 색 */
+  c?: string;
+}
+export interface LegendMark {
+  /** "x-…" */
+  id: string;
+  /** 글자 앞의 그림: 없음, 환승역, 작은 역, 선, 네모 또는 아이콘 종류 */
+  sym: string;
+  color: string;
 }
 
 /** 저장하고 내보내는 지도 전체. */
@@ -292,7 +316,11 @@ export type Drag = DragBase &
         y: number;
         x: number;
       }
-    | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[] }
+    | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[]; leg?: string }
+    /** 범례 안의 항목을 옮기는 중 */
+    | { t: "item"; k: string }
+    /** 범례의 크기를 바꾸는 중. d는 잡은 쪽(n, s, e, w) */
+    | { t: "size"; d: string; b: Box }
     | { t: "box"; b?: Box }
   );
 

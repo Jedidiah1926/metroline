@@ -819,8 +819,36 @@ export interface Dot {
 /** 캡슐 안의 점과 그 색. 점 하나가 여러 노선 위에 있으면 노선마다 하나씩 나란히 놓는다. */
 export const capDots = (s: Station) => once(dots, s, findDots);
 
+/* 점들이 거의 한 줄이면 곧게 편다. 조금만 어긋나도 캡슐이 찌그러져 보인다. 일부러 꺾은 캡슐은 그대로 둔다 */
+function straighten(D: Dot[]): Dot[] {
+  const n = D.length;
+  if (n < 2) return D;
+  const r = Math.max(...D.map((d) => d.r)),
+    a = D[0].p,
+    b = D[n - 1].p,
+    len = gap(a, b);
+  if (len < r) return D;
+  /* 가로·세로·대각선에서 조금 기운 것도 바로 세운다 */
+  const t = Math.atan2(b[1] - a[1], b[0] - a[0]),
+    q = (Math.round(t / (Math.PI / 4)) * Math.PI) / 4,
+    place = (u: Vec) => {
+      const c: Vec = [0, 1].map((k) => D.reduce((v, d) => v + d.p[k], 0) / n) as Vec,
+        at = D.map((d) => (d.p[0] - c[0]) * u[0] + (d.p[1] - c[1]) * u[1]),
+        step = (at[n - 1] - at[0]) / (n - 1),
+        /* 간격도 거의 같으면 똑같이 맞춘다 */
+        even = at.every((v, i) => Math.abs(v - at[0] - i * step) < r * 0.35);
+      if (at.some((v, i) => i && v <= at[i - 1])) return null;
+      const P = at.map((v, i) => along(c, u, even ? at[0] + i * step : v));
+      return P.every((p, i) => gap(p, D[i].p) <= r * 0.45) ? P : null;
+    },
+    P =
+      (Math.abs(t - q) < 0.14 && place([Math.cos(q), Math.sin(q)])) ||
+      (n > 2 && place([(b[0] - a[0]) / len, (b[1] - a[1]) / len]));
+  return P ? D.map((d, i) => ({ ...d, p: [round1(P[i][0]), round1(P[i][1])] })) : D;
+}
+
 function findDots(s: Station): Dot[] {
-  const D = dotsOn(s);
+  const D = s.pts.length > 1 ? straighten(dotsOn(s)) : dotsOn(s);
   if (!s.join || !isHub(s) || layout().cells.has(s)) return D;
   /* 칸을 맞출 수 없는 둥근 모서리에서는 옆 노선이 있는 데까지 캡슐을 늘인다 */
   for (const h of touching(s))

@@ -1,5 +1,6 @@
 import type { MapPath, Selection, Station } from "./types";
 import { refresh } from "./panel";
+import { copyItem, dropItem, forget, itemOf, loosen, shiftItem } from "./legend";
 import { draw } from "./render";
 import { reattach, removeVertex, ride, riders, twins } from "./riders";
 import { COLLECTIONS, app, commit, getItem, lineOf, onlySelected, pathOf } from "./state";
@@ -9,6 +10,7 @@ import { clone, uid } from "./util";
 
 export function removeSelected() {
   if (!app.sel.length) return;
+  if (itemOf()) return dropItem();
   const s = app.sel[0];
   if (app.sel.length == 1 && s.t == "path" && app.vertex != null) {
     const q = getItem(s);
@@ -36,6 +38,7 @@ export function removeSelected() {
     if (x.t == "line") {
       app.map.paths = app.map.paths.filter((p) => p.line != x.id);
       app.map.icons = app.map.icons.filter((i) => i.kind != "n-" + x.id);
+      forget("l-" + x.id);
     }
   }
   app.sel = [];
@@ -46,6 +49,7 @@ export function removeSelected() {
 }
 
 export function duplicate() {
+  if (itemOf()) return copyItem();
   const S = app.sel.filter((s) => s.t != "leg" && s.t != "line");
   if (!S.length) return;
   commit();
@@ -89,9 +93,19 @@ let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
 /** 방향키로 옮기기. 이어서 누르는 동안은 되돌리기 한 번으로 묶는다. */
 export function nudge(dx: number, dy: number) {
   if (!app.sel.length || app.sel.every((s) => s.t == "line")) return;
-  if (!nudgeTimer) commit();
+  if (!nudgeTimer) {
+    commit();
+    if (itemOf()) loosen();
+  }
   clearTimeout(nudgeTimer);
   nudgeTimer = setTimeout(() => (nudgeTimer = undefined), 600);
+  const k = itemOf();
+  if (k) {
+    shiftItem(k, dx, dy);
+    draw();
+    scheduleSave();
+    return;
+  }
   const R = riders(),
     others = app.sel.flatMap((s) => (s.t == "path" || s.t == "line" ? [] : { s, v: clone(getItem(s)!) })),
     paths = app.sel.flatMap((s) => (s.t == "path" ? (getItem(s) ?? []) : []));

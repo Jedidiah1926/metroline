@@ -1,6 +1,7 @@
 import type { Vec } from "./types";
 import { $, svg } from "./dom";
 import { duplicate, nudge, removeSelected } from "./edit";
+import { itemOf } from "./legend";
 import { refresh } from "./panel";
 import { closePop } from "./popup";
 import { app, stepHistory } from "./state";
@@ -31,7 +32,10 @@ document.addEventListener("keydown", (e) => {
       return;
     }
     if (app.tool != "sel") setTool("sel");
-    else {
+    else if (itemOf()) {
+      app.leg = null;
+      refresh();
+    } else {
       app.sel = [];
       app.vertex = null;
       refresh();

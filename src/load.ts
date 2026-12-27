@@ -1,6 +1,7 @@
 import type {
   Align,
   IconNote,
+  LegendMark,
   LineStyle,
   MapPath,
   Marker,
@@ -11,6 +12,7 @@ import type {
   Vec,
 } from "./types";
 import { hostsOf, onCurve, project, segsOf } from "./geometry";
+import { SYMBOLS } from "./legend";
 import { ICONS, LINE_STYLES, LOGO_SRC, isBuiltin, signKind } from "./icons";
 import { blank } from "./samples";
 import { placeName } from "./text";
@@ -324,10 +326,33 @@ export function parseMap(raw: unknown): MetroMap {
     s: numOr(g.s, 1),
     ...(numOr(g.cols, 1) > 1 ? { cols: Math.min(8, Math.round(numOr(g.cols, 1))) } : {}),
     ...(g.row ? { row: true } : {}),
+    ...(numOr(g.h, 0) > 0 ? { h: numOr(g.h, 0) } : {}),
+    ...(g.bg ? { bg: g.bg == "none" ? "none" : hexOr(g.bg, "#FFFFFF") } : {}),
+    ...(g.bd ? { bd: hexOr(g.bd, "#000000") } : {}),
+    ...(g.bw != null ? { bw: Math.min(40, Math.max(0, numOr(g.bw, 8))) } : {}),
   };
-  const notes = Object.entries((g.ic as Record<string, Raw>) || {}).filter(
-    ([k, n]) => (kind(k) || k == "wip") && n,
-  );
+  const add = (Array.isArray(g.add) ? g.add : [])
+    .filter((x: Raw) => /^x-\w+$/.test(x?.id))
+    .map((x: Raw) => ({
+      id: x.id,
+      sym: SYMBOLS.some(([k]) => k === x.sym) || kind(x.sym) ? x.sym : "",
+      color: hexOr(x.color, "#6B747D"),
+    }));
+  if (add.length) M.legend.add = add;
+  /* 범례 항목을 가리키는 이름 */
+  const item = (k: unknown) =>
+    kind(k) ||
+    k === "wip" ||
+    add.some((x: LegendMark) => x.id === k) ||
+    M.lines.some((l) => "l-" + l.id === k);
+  if (Array.isArray(g.ord)) M.legend.ord = [...new Set<string>(g.ord.filter(item))];
+  if (g.at && typeof g.at == "object")
+    M.legend.at = Object.fromEntries(
+      Object.entries(g.at as Record<string, any>)
+        .filter(([k, v]) => item(k) && Array.isArray(v))
+        .map(([k, v]): [string, Vec] => [k, [numOr(v[0], 0), numOr(v[1], 0)]]),
+    );
+  const notes = Object.entries((g.ic as Record<string, Raw>) || {}).filter(([k, n]) => item(k) && n);
   if (notes.length)
     M.legend.ic = Object.fromEntries(
       notes.map(([k, n]): [string, IconNote] => [
@@ -336,6 +361,8 @@ export function parseMap(raw: unknown): MetroMap {
           ...(n.ko != null ? { ko: s(n.ko) } : {}),
           ...(n.en != null ? { en: s(n.en) } : {}),
           ...(n.off ? { off: true } : {}),
+          ...(numOr(n.z, 1) != 1 ? { z: Math.min(4, Math.max(0.3, numOr(n.z, 1))) } : {}),
+          ...(n.c ? { c: hexOr(n.c, "#000000") } : {}),
         },
       ]),
     );

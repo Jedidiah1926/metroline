@@ -9,12 +9,13 @@ import {
   iconKinds,
   iconLabel,
   iconNote,
+  iconSvg,
   isBuiltin,
   signLine,
   signOf,
-  usedIcons,
 } from "./icons";
 import { segsOf } from "./geometry";
+import { type Item, SYMBOLS, itemOf, items, setNote } from "./legend";
 import { draw } from "./render";
 import { ride, riders, twins } from "./riders";
 import {
@@ -114,11 +115,7 @@ function propsHtml() {
   }
   if (s.t == "arr")
     return `<h2>방향 화살표</h2><p class="n">노선을 따라 끌어 옮기면 각도가 저절로 맞아요.</p><div class="bs">${button("rev", "반대로 돌리기", "k")}${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
-  if (s.t == "leg") {
-    const o = getItem(s)!,
-      icons = usedIcons();
-    return `<h2>범례</h2><p class="n">노선의 이름과 색은 노선에서 바꿔요. 노선마다 범례에 넣을지 고를 수 있어요.</p>${field("w", "너비", o.w, "number", 'min="60"')}${rangeField("s", "크기", o.s, 0.3, 2, 0.05)}${rangeField("cols", "단 수", o.cols || 1, 1, 8)}${checkField("row", "노선 번호와 가로 선으로 촘촘하게", o.row)}${icons.length ? `<h3>아이콘 뜻</h3><p class="n">지도에 쓴 아이콘이 저절로 들어가요.</p>${icons.map(({ k }) => noteFields(k, true)).join("")}` : ""}<div class="bs">${button("del", "범례 숨기기")}</div>`;
-  }
+  if (s.t == "leg") return legendHtml();
   if (s.t == "line") return lineHtml(getItem(s)!);
   const o = getItem(s)!;
   if (o.k == "line") {
@@ -135,6 +132,58 @@ function propsHtml() {
   return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
 }
 
+/* ---- 범례 ---- */
+
+const itemLabel = ({ k, l, x }: Item) => {
+  const n = iconNote(k),
+    name = esc(n.ko || n.en || "글자 없음");
+  if (l) return `<i class="chip" style="background:${chipStyle(l)}"></i><span class="el">${name}</span>`;
+  const sym = x ? SYMBOLS.find(([a]) => a == x.sym)?.[1] : null;
+  if (x && sym) return `<span class="el">${name}<small>${sym}</small></span>`;
+  return `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(x ? x.sym : k, 12, 12, 22, x?.color)}</svg><span class="el">${name}</span>`;
+};
+
+function legendHtml() {
+  const g = app.map.legend,
+    all = items(),
+    k = itemOf(),
+    it = k && all.find((i) => i.k == k);
+  if (it) return itemHtml(it);
+  return `<h2>범례</h2><p class="n">범례 안의 항목을 한 번 더 누르면 그것만 끌어 옮기거나 고칠 수 있어요. 모서리를 끌면 크기가 바뀌어요.</p>${g.at ? `<div class="bs">${button("legtidy", "다시 줄 맞춰 놓기")}</div>` : ""}<h3>항목</h3>${all
+    .map(
+      (i, n) =>
+        `<div class="row"><button class="m" data-legit="${esc(i.k)}">${itemLabel(i)}</button><button class="q" data-legmv="${n},-1" aria-label="앞으로" ${n ? "" : "disabled style=opacity:.2"}>${UPI}</button><button class="q" data-legmv="${n},1" aria-label="뒤로" ${n < all.length - 1 ? "" : "disabled style=opacity:.2"}>${DNI}</button><button class="q ${iconNote(i.k).on ? "" : "off"}" data-legvis="${esc(i.k)}" aria-label="범례에 보이기" title="범례에 보이기">${EYE}</button></div>`,
+    )
+    .join(
+      "",
+    )}<h3>항목 더하기</h3><div class="ics">${SYMBOLS.map(([a, l]) => `<button class="b" data-legadd="${a}">+ ${l}</button>`).join("")}${iconKinds()
+    .map((a) => `<button class="b" data-legadd="${a}">+ ${iconLabel(a)}</button>`)
+    .join(
+      "",
+    )}</div><h3>모양</h3>${rangeField("s", "크기", g.s, 0.3, 2, 0.05)}<div class="g">${field("w", "너비", g.w, "number", 'min="60"')}${field("h", "높이", g.h ?? "", "number", 'min="20" placeholder="자동"')}</div>${g.at ? "" : rangeField("cols", "단 수", g.cols || 1, 1, 8)}${checkField("row", "노선 번호와 가로 선으로 촘촘하게", g.row)}${checkField("lg-fill", "바탕 채우기", g.bg != "none")}<div class="g">${g.bg == "none" ? "" : field("bg", "바탕색", g.bg || "#FFFFFF", "color")}${field("bd", "테두리 색", g.bd || "#000000", "color")}</div>${rangeField("bw", "테두리 굵기", g.bw ?? 8, 0, 30)}<div class="bs">${button("del", "범례 숨기기")}</div>`;
+}
+
+function itemHtml({ k, l, x }: Item) {
+  const n = iconNote(k),
+    own = app.map.legend.ic?.[k];
+  return `<h2>범례 항목</h2><div class="bs">${button("legback", "← 범례 전체")}</div>${field(`li-ko-${k}`, "이름", n.ko)}${field(`li-en-${k}`, "영문", n.en)}${
+    l
+      ? own?.ko != null || own?.en != null
+        ? `<div class="bs">${button("legname", "노선 이름 그대로 쓰기")}</div>`
+        : `<p class="n">여기서 고치면 범례에서만 바뀌고 노선 이름은 그대로예요.</p>`
+      : ""
+  }${rangeField(`li-z-${k}`, "크기", n.z, 0.3, 4, 0.05)}${field(`li-c-${k}`, "글자 색", n.c, "color")}${
+    x
+      ? `<h3>앞에 놓을 그림</h3><div class="ics">${[...SYMBOLS, ...iconKinds().map((a) => [a, ""])]
+          .map(
+            ([a, b]) =>
+              `<button class="b" data-legsym="${a}" aria-pressed="${a == x.sym}">${b || iconLabel(a)}</button>`,
+          )
+          .join("")}</div>${x.sym ? field("lg-color", "그림 색", x.color, "color") : ""}`
+      : ""
+  }<div class="bs">${l ? button("legline", "노선 색과 선 모양 바꾸기") : ""}${x ? button("dup", "복제") : ""}${n.on ? "" : `<button class="b k" data-legvis="${esc(k)}">범례에 넣기</button>`}${x ? button("del", "삭제", "d") : n.on ? button("del", "범례에서 빼기", "d") : ""}</div><p class="n">끌거나 방향키로 옮겨요. 다른 항목과 줄이 맞으면 달라붙고, Alt를 누르면 자유롭게 움직여요.</p>`;
+}
+
 const signField = (l: Line) =>
   field("sign", "번호나 짧은 이름", l.sign || "", "text", `maxlength="12" placeholder="${esc(signOf(l))}"`);
 
@@ -148,9 +197,9 @@ function pathTools(o: MapPath) {
 }
 
 /* 아이콘이 범례에 어떻게 나올지 */
-const noteFields = (k: string, title?: boolean) => {
+const noteFields = (k: string) => {
   const n = iconNote(k);
-  return `${title ? `<div class="row"><span class="m">${iconLabel(k)}</span></div>` : ""}${checkField(`li-on-${k}`, "범례에 넣기", n.on)}<div class="g">${field(`li-ko-${k}`, "범례 이름", n.ko)}${field(`li-en-${k}`, "영문", n.en)}</div>`;
+  return `${checkField(`li-on-${k}`, "범례에 넣기", n.on)}<div class="g">${field(`li-ko-${k}`, "범례 이름", n.ko)}${field(`li-en-${k}`, "영문", n.en)}</div>`;
 };
 
 function lineHtml(l: Line) {
@@ -289,7 +338,9 @@ export function refresh() {
       ? "합칠 역을 차례로 누르세요. 다시 누르면 빠져요"
       : one && cellsOf(one).length > 1
         ? "색을 끌면 노선 순서가 바뀌어요"
-        : HINT[app.tool] || "";
+        : app.tool == "sel" && onlySelected("leg") && !itemOf()
+          ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
+          : HINT[app.tool] || "";
   document
     .querySelectorAll<HTMLElement>("[data-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));
@@ -326,17 +377,31 @@ $("#body").addEventListener("input", (e) => {
     options[k.slice(2) as keyof typeof options] = Boolean(v);
     return;
   }
-  const li = /^li-(ko|en|on)-(.+)$/.exec(k);
+  const li = /^li-(ko|en|on|z|c)-(.+)$/.exec(k);
   if (li) {
     beginEdit();
-    const g = app.map.legend,
-      n = { ...g.ic?.[li[2]] };
-    if (li[1] == "on") n.off = !v;
-    else n[li[1] as "ko" | "en"] = String(v);
-    g.ic = { ...g.ic, [li[2]]: n };
+    setNote(li[2], li[1] == "on" ? { off: !v } : { [li[1]]: v });
     draw();
     scheduleSave();
     return;
+  }
+  const g = onlySelected("leg");
+  if (g && (k == "lg-fill" || k == "lg-color" || (k == "h" && !i.value))) {
+    beginEdit();
+    const x = g.add?.find((x) => x.id == app.leg);
+    if (k == "h") delete g.h;
+    else if (k == "lg-fill") v ? delete g.bg : (g.bg = "none");
+    else if (x) x.color = String(v);
+    draw();
+    scheduleSave();
+    return;
+  }
+  if (g && k == "s" && g.h) {
+    /* 손으로 맞춘 범례는 테두리도 함께 커진다 */
+    beginEdit();
+    const z = Number(v) / g.s;
+    g.w = round1(g.w * z);
+    g.h = round1(g.h * z);
   }
   if (i.type == "number" && (!i.value || !Number.isFinite(v))) return;
   beginEdit();
@@ -401,7 +466,7 @@ $("#body").addEventListener("change", (e) => {
     if (p) addAlong(p, i.value);
     return;
   }
-  if (["wip", "row"].includes(i.dataset.f || "")) drawPanel();
+  if (["wip", "row", "lg-fill"].includes(i.dataset.f || "")) drawPanel();
   if (i.dataset.f == "line") {
     app.lineId = i.value;
     drawPanel();

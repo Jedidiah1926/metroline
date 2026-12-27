@@ -1,5 +1,6 @@
 import type { ClaudeDownloads, TextRun } from "./types";
-import { allTexts, legend, mapSvg } from "./render";
+import { legend } from "./legend";
+import { allTexts, mapSvg } from "./render";
 import { app } from "./state";
 import { fontOf } from "./text";
 import { toast } from "./toast";

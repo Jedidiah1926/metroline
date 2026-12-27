@@ -1,4 +1,4 @@
-import type { Box, ItemKind, Label, Layer, Line, MapPath, Station, TextRun, Vec } from "./types";
+import type { Box, ItemKind, Label, Layer, MapPath, Station, TextRun, Vec } from "./types";
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
@@ -14,18 +14,9 @@ import {
   shownPaths,
   steady,
 } from "./bundle";
+import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
-import {
-  iconNote,
-  iconRatio,
-  iconSvg,
-  lineSvg,
-  signKind,
-  signLine,
-  signText,
-  usedIcons,
-  wipSvg,
-} from "./icons";
+import { iconSvg, signLine, signText } from "./icons";
 import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
 import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
@@ -39,91 +30,6 @@ export const textSvg = (T: TextRun[]) =>
 
 /* 기울인 글자는 누를 자리도 함께 기울인다 */
 const turn = (l: Label) => (l.rot ? ` transform="rotate(${l.rot} ${l.x} ${l.y})"` : "");
-
-/** 범례의 그림과 글자, 실제로 놓인 자리. 숨겼거나 넣을 것이 없으면 null. */
-export function legend(): ({ o: string; T: TextRun[] } & Box) | null {
-  const g = app.map.legend,
-    L = app.map.lines.filter((l) => l.leg),
-    K = usedIcons().filter((i) => iconNote(i.k).on);
-  if (!g.on || !(L.length + K.length) || visible.leg === false) return null;
-  const s = g.s,
-    n = L.length + K.length,
-    cols = Math.max(1, Math.min(g.cols || 1, n)),
-    rows = Math.ceil(n / cols),
-    names = [...L, ...K.map((i) => iconNote(i.k))],
-    /* 한 줄의 높이. 번호와 가로 선으로 보일 때는 촘촘하게 */
-    dy = !g.row ? 88 : names.some((x) => x.ko && x.en) ? 70 : 52,
-    h = (rows * dy + (g.row ? 32 : 22)) * s,
-    /* 아이콘 줄이 늘어 지도 아래로 넘치면 위로 자란다 */
-    y0 = K.length || cols > 1 || g.row ? Math.min(g.y, Math.max(8, app.map.h - 8 - h)) : g.y,
-    T: TextRun[] = [],
-    line = (d: string, l: Line, w: number) =>
-      l.wip ? wipSvg(d, l.color, w) : lineSvg(d, l.color, w, l.sty).replaceAll(' stroke-linecap="round"', "");
-  let o = "",
-    x0 = g.x,
-    w = 0;
-  const name = (ko: string, en: string, x: number, y: number) => {
-    const r: TextRun[] = [],
-      b = { c: "#000000", x };
-    if (g.row) {
-      if (ko) r.push({ ...b, t: ko, s: 28 * s, w: 600, y: y + (en ? 27 : dy / 2 + 10) * s });
-      if (en) r.push({ ...b, t: en, s: 20 * s, w: 500, y: y + (ko ? 52 : dy / 2 + 7) * s });
-    } else {
-      if (ko) r.push({ ...b, t: ko, s: 38 * s, w: 800, y: y + (en ? 37 : 49) * s });
-      if (en) r.push({ ...b, t: en, s: 26 * s, w: 500, y: y + (ko ? 64 : 45) * s });
-    }
-    T.push(...r);
-    return boxOf(r)?.w ?? 0;
-  };
-  const cell = (i: number, y: number) => {
-    const l = L[i];
-    if (l && g.row) {
-      const m = y + (dy / 2) * s,
-        x = x0 + 40 * s,
-        t = Math.max(5, Math.min(20, l.w * 1.3)) * s;
-      o += line(`M${x} ${m}h${110 * s}`, l, t) + iconSvg(signKind(l), x, m, 42 * s);
-      T.push(...signText(l, x, m, 42 * s));
-      return x - g.x + 126 * s + name(l.ko, l.en, x + 126 * s, y);
-    }
-    if (l) {
-      o +=
-        (!l.sty || l.sty == "solid") && !l.wip
-          ? `<rect x="${x0 + 31 * s}" y="${y}" width="${18 * s}" height="${72 * s}" fill="${l.color}"/>`
-          : line(`M${x0 + 40 * s} ${y}v${72 * s}`, l, 18 * s);
-      return x0 - g.x + 68 * s + name(l.ko, l.en, x0 + 68 * s, y);
-    }
-    /* 가로로 긴 로고는 조금 줄이고, 그 줄의 글자만 옆으로 민다 */
-    const { k, c } = K[i - L.length],
-      e = iconNote(k);
-    if (g.row) {
-      const r = iconRatio(k),
-        z = k == "wip" ? 110 : Math.min(40, 130 / r);
-      o += iconSvg(k, x0 + (k == "wip" ? 95 : 84) * s, y + (dy / 2) * s, z * s, c);
-      return x0 - g.x + 166 * s + name(e.ko, e.en, x0 + 166 * s, y);
-    }
-    const z = Math.min(44, 132 / iconRatio(k)),
-      wide = Math.max(0, z * iconRatio(k) - 44),
-      x = x0 + (68 + (wide && wide + 6)) * s;
-    o += iconSvg(k, x0 + (40 + wide / 2) * s, y + 36 * s, z * s, c);
-    return x - g.x + name(e.ko, e.en, x, y);
-  };
-  for (let c = 0; c < cols; c++) {
-    let right = 0;
-    for (let i = c * rows; i < Math.min(n, (c + 1) * rows); i++) {
-      const y = g.row ? y0 + (16 + (i % rows) * dy) * s : y0 + (23 + (i % rows) * dy) * s,
-        r = cell(i, y);
-      if (i >= L.length || cols > 1 || g.row) right = Math.max(right, r + 24 * s);
-    }
-    w = Math.max(w, right);
-    /* 다음 단은 이 단의 가장 긴 이름 뒤에서 시작한다 */
-    x0 = g.x + Math.max(right, (g.w / cols) * (c + 1));
-  }
-  w = Math.max(w, g.w);
-  o =
-    `<rect x="${g.x + 4 * s}" y="${y0 + 4 * s}" width="${w - 8 * s}" height="${h - 8 * s}" fill="#fff" stroke="#000" stroke-width="${8 * s}"/>` +
-    o;
-  return { o, T, x: g.x, y: y0, w, h };
-}
 
 /* 색이 둘 이상이면 부채꼴로 나눈다 */
 function dotSvg([x, y]: Vec, c: string[], r: number) {
@@ -397,6 +303,21 @@ function chipsSvg(s: Station, z: number) {
     .join("")}${held ? chip(held, (d!.x - at.x0) / z) : ""}</g>`;
 }
 
+/* 범례의 크기를 바꾸는 손잡이 */
+const gripsSvg = (b: Box, z: number) =>
+  ["nw", "n", "ne", "w", "e", "sw", "s", "se"]
+    .map((d) => {
+      const x = d.includes("w") ? b.x - 5 * z : d.includes("e") ? b.x + b.w + 5 * z : b.x + b.w / 2,
+        y = d[0] == "n" ? b.y - 5 * z : d[0] == "s" ? b.y + b.h + 5 * z : b.y + b.h / 2,
+        r = (h: number, c: string) =>
+          `<rect data-grip="${d}" x="${x - h * z}" y="${y - h * z}" width="${2 * h * z}" height="${2 * h * z}" ${c} style="cursor:${d}-resize"/>`;
+      return (
+        r(5, `rx="${2 * z}" fill="#fff" stroke="var(--sel)" stroke-width="${2 * z}"`) +
+        r(10, `fill="transparent"`)
+      );
+    })
+    .join("");
+
 export function drawOverlay() {
   const z = 1 / app.view.k,
     C = "var(--sel)";
@@ -407,7 +328,13 @@ export function drawOverlay() {
         o += `<rect${x} x="${b.x - 5 * z}" y="${b.y - 5 * z}" width="${b.w + 10 * z}" height="${b.h + 10 * z}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
     };
     if (s.t == "leg") {
-      bx(legend());
+      const L = legend(),
+        on = app.sel.length == 1 ? itemOf() : null,
+        it = L?.cells.find((x) => x.k == on);
+      bx(L);
+      if (it)
+        o += `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="${4 * z}" fill="#0b5cff14" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
+      else if (L && app.sel.length == 1 && !locked.leg && app.drag?.t != "item") o += gripsSvg(L, z);
     }
     if (s.t == "lab") {
       const v = getItem(s);
