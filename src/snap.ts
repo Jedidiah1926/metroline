@@ -86,7 +86,10 @@ export function snapVertex(p: Vec, q: MapPath, i: number, free?: boolean): Vec {
         const x = intersect(A.b, A.d, B.b, B.d);
         if (x) {
           const d = Math.hypot(x[0] - p[0], x[1] - p[1]);
-          if (d < tol * 1.3 && (!best || d < best.d))
+          /* 양쪽이 모두 45°가 되는 자리에는 멀리서도 붙는다. 한쪽만 맞으면 다른 쪽이 기운다 */
+          const flat =
+            Math.min(Math.hypot(x[0] - A.b[0], x[1] - A.b[1]), Math.hypot(x[0] - B.b[0], x[1] - B.b[1])) < 5;
+          if (d < tol * (flat ? 1.3 : 3) && (!best || d < best.d))
             best = {
               d,
               p: x,

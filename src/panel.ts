@@ -1,5 +1,7 @@
 import type { Align, Line, MapPath, Point, Rider, Station } from "./types";
 import { type Order, cellsOf, linesOf, nearLines, ordersAt, ordersOf, together } from "./bundle";
+import { unevenOf } from "./align";
+import { crookedOf } from "./straight";
 import { $ } from "./dom";
 import { LINE_STYLES, chipStyle, iconKinds, iconLabel, isBuiltin } from "./icons";
 import { draw } from "./render";
@@ -102,7 +104,9 @@ function propsHtml() {
   const o = getItem(s)!;
   if (o.k == "line") {
     const l = lineOf(o.line)!;
-    return `<h2>${esc(l.ko)} 구간</h2>${vertexFields(o)}${ordersHtml(ordersOf(o))}<label class="f">속한 노선<select id="f-line" data-f="line">${app.map.lines.map((x) => `<option value="${esc(x.id)}" ${x.id == o.line ? "selected" : ""}>${esc(x.ko)}</option>`).join("")}</select></label><label class="f">이 길을 함께 달릴 노선<select id="f-along"><option value="">고르면 나란히 그려요</option>${app.map.lines
+    const uneven = unevenOf(o).length,
+      tilted = crookedOf(o).length;
+    return `<h2>${esc(l.ko)} 구간</h2>${uneven ? `<div class="bs">${button("align", `옆 노선과 모서리 맞추기 (${uneven}곳)`, "k")}</div>` : ""}${tilted ? `<div class="bs">${button("straighten", `기운 구간 45°로 펴기 (${tilted}곳)`, "k")}</div>` : ""}${vertexFields(o)}${ordersHtml(ordersOf(o))}<label class="f">속한 노선<select id="f-line" data-f="line">${app.map.lines.map((x) => `<option value="${esc(x.id)}" ${x.id == o.line ? "selected" : ""}>${esc(x.ko)}</option>`).join("")}</select></label><label class="f">이 길을 함께 달릴 노선<select id="f-along"><option value="">고르면 나란히 그려요</option>${app.map.lines
       .filter((x) => x.id != o.line)
       .map((x) => `<option value="${esc(x.id)}">${esc(x.ko)}</option>`)
       .join(

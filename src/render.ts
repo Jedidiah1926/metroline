@@ -1,4 +1,6 @@
 import type { Box, ItemKind, Layer, MapPath, Station, TextRun, Vec } from "./types";
+import { unevenOf } from "./align";
+import { crookedOf } from "./straight";
 import { $ } from "./dom";
 import {
   arrowSpot,
@@ -9,11 +11,13 @@ import {
   marksOf,
   scaleOf,
   shownPath,
+  shownPaths,
   steady,
 } from "./bundle";
-import { pathData, segsOf } from "./geometry";
+import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, lineSvg } from "./icons";
-import { app, getItem, lineOf, locked, visible } from "./state";
+import { lineSvgs } from "./pattern";
+import { app, getItem, lineOf, locked, options, visible } from "./state";
 import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
 import { FONT, esc, round1, round2 } from "./util";
 
@@ -89,9 +93,10 @@ export function mapSvg() {
         o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-dasharray="${p.w! * 4.4} ${p.w! * 2.4}"/>`;
   if (on("line")) {
     for (const l of app.map.lines)
-      for (const p of app.map.paths)
-        if (p.k == "line" && p.line == l.id)
-          o += lineSvg(pathData(shownPath(p).pts, p.closed), l.color, l.w, l.sty);
+      o += lineSvgs(
+        l,
+        app.map.paths.filter((p) => p.k == "line" && p.line == l.id),
+      );
   }
   if (on("arr"))
     for (const a of app.map.arrows) {
@@ -186,6 +191,37 @@ export function drawHits(L: ReturnType<typeof legend>) {
   $("#hits").style.pointerEvents = app.tool == "sel" ? "" : "none";
 }
 
+/* 옆 노선과 어긋난 모서리마다, 갈라지는 사이에 맞추기 단추를 놓는다 */
+const alignSvg = (q: MapPath, z: number) =>
+  unevenOf(q)
+    .map(({ i, a, b, u }) => {
+      const x = (a[0] + b[0]) / 2 - u[0] * 44 * z,
+        y = (a[1] + b[1]) / 2 - u[1] * 32 * z,
+        /* 옆 모서리의 높이에서 이 노선까지 */
+        t = (b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1];
+      return `<path d="M${b[0]} ${b[1]}L${a[0] + u[0] * t} ${a[1] + u[1] * t}" stroke="var(--sel)" stroke-width="${2 * z}" stroke-dasharray="${4 * z}" pointer-events="none"/><g data-align="${i}" transform="translate(${x} ${y}) scale(${z})" style="cursor:pointer"><title>옆 노선과 꺾이는 높이 맞추기</title><rect x="-32" y="-16" width="64" height="32" rx="16" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><text y="5" font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)">맞추기</text></g>`;
+    })
+    .join("");
+
+/* 45°에서 조금 기운 구간 옆에 펴기 단추를 놓는다 */
+function straightSvg(q: MapPath, v: MapPath, z: number) {
+  if (!options.octo) return "";
+  const n = v.pts.length,
+    len = (i: number) => Math.hypot(v.pts[i][0] - v.pts[(i + 1) % n][0], v.pts[i][1] - v.pts[(i + 1) % n][1]),
+    [i] = crookedOf(q).sort((a, b) => len(b) - len(a));
+  if (i == null) return "";
+  const a = v.pts[i],
+    b = v.pts[(i + 1) % n],
+    l = len(i) || 1,
+    N = [(a[1] - b[1]) / l, (b[0] - a[0]) / l],
+    r = (Math.abs(N[0]) * 68 + Math.abs(N[1]) * 36) * z,
+    /* 다른 노선이 덜 가리는 쪽 */
+    [p] = [1, -1]
+      .map((s): Vec => [(a[0] + b[0]) / 2 + N[0] * r * s, (a[1] + b[1]) / 2 + N[1] * r * s])
+      .sort((x, y) => hostsOf(x, shownPaths(), 40 * z).length - hostsOf(y, shownPaths(), 40 * z).length);
+  return `<g data-align="-1" transform="translate(${p[0]} ${p[1]}) scale(${z})" style="cursor:pointer"><title>기운 구간을 45° 각도로 펴기</title><rect x="-48" y="-16" width="96" height="32" rx="16" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><text y="5" font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)">45°로 펴기</text></g>`;
+}
+
 /** 순서 칩 사이의 간격. 화면 픽셀 */
 export const CHIP = 34;
 
@@ -274,6 +310,7 @@ export function drawOverlay() {
       const v = shownPath(w);
       o += `<path d="${pathData(v.pts, v.closed)}" fill="none" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
       if (app.sel.length == 1) {
+        if (!app.drag?.moved) o += alignSvg(w, z) + straightSvg(w, v, z);
         for (const [i, j] of segsOf(v)) {
           const a = v.pts[i],
             b = v.pts[j];
