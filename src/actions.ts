@@ -1,5 +1,5 @@
 import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
-import { alignCorners } from "./align";
+import { alignCorners, unbend } from "./align";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
 import { cellsOf, linesOf, nearLines, scaleOf, setOrder, swapLines } from "./bundle";
@@ -80,6 +80,13 @@ const ACTIONS: Record<string, () => void> = {
     refresh();
     scheduleSave();
     toast("화살표 방향도 함께 뒤집혔어요");
+  },
+  straighten() {
+    const q = onlySelected("path");
+    if (!q) return;
+    unbend(q);
+    refresh();
+    scheduleSave();
   },
   align() {
     const q = onlySelected("path");

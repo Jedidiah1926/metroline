@@ -1,5 +1,5 @@
 import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
-import { alignCorners } from "./align";
+import { alignCorners, unbend } from "./align";
 import { $, svg } from "./dom";
 import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
@@ -414,7 +414,7 @@ function pointerUp(e: PointerEvent) {
   if (d.t == "align") {
     const q = onlySelected("path");
     tap = null;
-    if (!d.moved && q) alignCorners(q, d.i);
+    if (!d.moved && q) d.i < 0 ? unbend(q) : alignCorners(q, d.i);
     refresh();
     scheduleSave();
     return;

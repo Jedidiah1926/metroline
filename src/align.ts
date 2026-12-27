@@ -1,9 +1,9 @@
 import type { MapPath, Point, Vec } from "./types";
 import { shownPath, steady } from "./bundle";
-import { intersect } from "./geometry";
 import { app, commit } from "./state";
-import { reattach, ride, riders, twins } from "./riders";
-import { round1 } from "./util";
+import { reattach } from "./riders";
+import { canLift, crookedOf, doLift, straighten } from "./straight";
+import { toast } from "./toast";
 
 /* 옆 노선으로 볼 거리와, 맞춰 줄 어긋남의 한도 */
 const BESIDE = 40;
@@ -69,65 +69,23 @@ export function unevenOf(q: MapPath): Uneven[] {
               }
           });
         }
-      return best ? [(best as { e: Uneven }).e] : [];
+      return best && way((best as { e: Uneven }).e) ? [(best as { e: Uneven }).e] : [];
     });
   });
 }
 
-/* 갈라지는 다리의 저쪽 끝을 함께 밀 수 있으면 그 끝이 미끄러질 방향. 그러면 다리의 각도가 그대로다 */
-function slide(q: MapPath, i: number, u: Vec) {
-  const L = legs(q, q.pts, i),
-    leg = L.find((x) => Math.abs(cross(x.u, u)) > 0.1);
-  if (!leg) return null;
-  const n = q.pts.length,
-    w = q.pts[leg.to],
-    k = leg.to + (leg.to - i == 1 || leg.to - i == 1 - n ? 1 : -1),
-    past = q.closed || (k >= 0 && k < n) ? q.pts[(k + n) % n] : null;
-  /* 역이 있거나 다른 선과 맞닿은 끝은 그대로 둔다 */
-  const held =
-    !past ||
-    app.map.stations.some((s) => s.pts.some((p) => gap(p, w) < 4)) ||
-    twins(q, w).some(([id]) => id != q.id);
-  const dir = past && sub(past, w);
-  return {
-    to: leg.to,
-    u: leg.u,
-    w: [w[0], w[1]] as Vec,
-    dir: held || !dir || Math.abs(cross(leg.u, dir)) < 1 ? null : dir,
-  };
-}
-
-/** 모서리 하나를 옆 노선의 모서리와 같은 높이로 옮긴다. */
-function level(e: Uneven) {
-  /* 각도를 지키며 옮길 수 있는 쪽을 움직인다 */
-  const mine = slide(e.q, e.i, e.u),
-    other = slide(e.o, e.j, e.u),
-    flip = !mine?.dir && !!other?.dir,
-    q = flip ? e.o : e.q,
-    i = flip ? e.j : e.i,
-    leg = flip ? other : mine,
-    goal = dot(flip ? e.a : e.b, e.u),
-    R = riders(),
-    v0: Vec = [q.pts[i][0], q.pts[i][1]],
-    /* 같은 노선의 다른 선이 맞닿아 있으면 함께 */
-    ends = twins(q, q.pts[i]).filter(
-      ([id, k]) => id != q.id && app.map.paths.some((p) => p.id == id && p.line == q.line && k >= 0),
-    );
-  let t = 0;
-  for (let n = 0; n < 8; n++) {
-    const d = goal - dot([shownPath(q).pts[i][0], shownPath(q).pts[i][1]], e.u);
-    if (Math.abs(d) < 0.06) break;
-    t += d;
-    const v: Vec = [round1(v0[0] + e.u[0] * t), round1(v0[1] + e.u[1] * t)];
-    [q.pts[i][0], q.pts[i][1]] = v;
-    for (const [id, k] of ends) {
-      const p = app.map.paths.find((p) => p.id == id)!.pts[k];
-      [p[0], p[1]] = v;
+/* 각도를 그대로 둔 채 높이를 맞출 방법. 고른 노선을, 안 되면 옆 노선을 민다 */
+function way(e: Uneven) {
+  const d = dot(sub(e.b, e.a), e.u);
+  for (const free of [false, true])
+    for (const [q, i, k] of [
+      [e.q, e.i, d],
+      [e.o, e.j, -d],
+    ] as const) {
+      const lift = { i, u: e.u, d: k };
+      if (canLift(q, lift, free)) return { q, lift, free };
     }
-    const w = leg?.dir && intersect(v, leg.u, leg.w, leg.dir);
-    if (w && gap(w, leg.w) < MOST * 3) [q.pts[leg.to][0], q.pts[leg.to][1]] = [round1(w[0]), round1(w[1])];
-  }
-  ride(R);
+  return null;
 }
 
 /** 선의 i번째 모서리를, i가 없으면 어긋난 모서리를 모두 맞춘다. 맞춘 수를 돌려준다. */
@@ -136,9 +94,18 @@ export function alignCorners(q: MapPath, i?: number) {
   if (!all.length) return 0;
   commit();
   for (const { i } of all) {
-    const e = unevenOf(q).find((x) => x.i == i);
-    if (e) level(e);
+    const e = unevenOf(q).find((x) => x.i == i),
+      w = e && way(e);
+    if (w) doLift(w.q, w.lift, w.free);
   }
   reattach();
   return all.length;
+}
+
+/** 기운 구간을 편다. 환승역 사이에 끼어 펴지 못한 곳이 있으면 알린다. */
+export function unbend(q: MapPath) {
+  const n = straighten(q),
+    left = crookedOf(q).length;
+  if (n) reattach();
+  if (left) toast(`${n ? `${n}곳을 폈고 ` : ""}${left}곳은 환승역에 묶여 있어 펴지 못했어요`);
 }

@@ -1,5 +1,6 @@
 import type { Box, ItemKind, Layer, MapPath, Station, TextRun, Vec } from "./types";
 import { unevenOf } from "./align";
+import { crookedOf } from "./straight";
 import { $ } from "./dom";
 import {
   arrowSpot,
@@ -10,11 +11,12 @@ import {
   marksOf,
   scaleOf,
   shownPath,
+  shownPaths,
   steady,
 } from "./bundle";
-import { pathData, segsOf } from "./geometry";
+import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, lineSvg } from "./icons";
-import { app, getItem, lineOf, locked, visible } from "./state";
+import { app, getItem, lineOf, locked, options, visible } from "./state";
 import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
 import { FONT, esc, round1, round2 } from "./util";
 
@@ -199,6 +201,25 @@ const alignSvg = (q: MapPath, z: number) =>
     })
     .join("");
 
+/* 45°에서 조금 기운 구간 옆에 펴기 단추를 놓는다 */
+function straightSvg(q: MapPath, v: MapPath, z: number) {
+  if (!options.octo) return "";
+  const n = v.pts.length,
+    len = (i: number) => Math.hypot(v.pts[i][0] - v.pts[(i + 1) % n][0], v.pts[i][1] - v.pts[(i + 1) % n][1]),
+    [i] = crookedOf(q).sort((a, b) => len(b) - len(a));
+  if (i == null) return "";
+  const a = v.pts[i],
+    b = v.pts[(i + 1) % n],
+    l = len(i) || 1,
+    N = [(a[1] - b[1]) / l, (b[0] - a[0]) / l],
+    r = (Math.abs(N[0]) * 68 + Math.abs(N[1]) * 36) * z,
+    /* 다른 노선이 덜 가리는 쪽 */
+    [p] = [1, -1]
+      .map((s): Vec => [(a[0] + b[0]) / 2 + N[0] * r * s, (a[1] + b[1]) / 2 + N[1] * r * s])
+      .sort((x, y) => hostsOf(x, shownPaths(), 40 * z).length - hostsOf(y, shownPaths(), 40 * z).length);
+  return `<g data-align="-1" transform="translate(${p[0]} ${p[1]}) scale(${z})" style="cursor:pointer"><title>기운 구간을 45° 각도로 펴기</title><rect x="-48" y="-16" width="96" height="32" rx="16" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><text y="5" font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)">45°로 펴기</text></g>`;
+}
+
 /** 순서 칩 사이의 간격. 화면 픽셀 */
 export const CHIP = 34;
 
@@ -287,7 +308,7 @@ export function drawOverlay() {
       const v = shownPath(w);
       o += `<path d="${pathData(v.pts, v.closed)}" fill="none" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
       if (app.sel.length == 1) {
-        if (!app.drag?.moved) o += alignSvg(w, z);
+        if (!app.drag?.moved) o += alignSvg(w, z) + straightSvg(w, v, z);
         for (const [i, j] of segsOf(v)) {
           const a = v.pts[i],
             b = v.pts[j];

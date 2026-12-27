@@ -18,6 +18,7 @@ npm run check   # 타입과 코드 모양을 검사합니다
 | `geometry.ts`, `snap.ts`, `riders.ts` | 곡선 계산, 맞춤, 노선을 따라 움직이는 역 |
 | `stations.ts` | 환승역 만들기, 이름 자리 잡기 |
 | `align.ts` | 갈라지는 노선의 모서리 높이 맞추기 |
+| `straight.ts` | 각도를 지키며 꼭짓점 옮기기, 45°로 펴기 |
 | `bundle.ts` | 같은 길을 달리는 노선을 나란히 벌리고 순서를 정하기 |
 | `render.ts`, `text.ts`, `icons.ts` | 지도 그리기 |
 | `pointer.ts`, `keyboard.ts`, `tools.ts`, `edit.ts` | 마우스·터치·키보드 조작 |
