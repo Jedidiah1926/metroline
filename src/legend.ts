@@ -1,4 +1,4 @@
-import type { Box, IconNote, LegendMark, Line, TextRun, Vec } from "./types";
+import type { Box, Express, IconNote, LegendMark, Line, TextRun, Vec } from "./types";
 import {
   iconNote,
   iconRatio,
@@ -11,6 +11,7 @@ import {
   usedIcons,
   wipSvg,
 } from "./icons";
+import { stopSvg } from "./express";
 import { refresh } from "./panel";
 import { app, commit, onlySelected, visible } from "./state";
 import { scheduleSave } from "./storage";
@@ -32,6 +33,7 @@ export interface Item {
   l?: Line;
   icon?: { k: string; c?: string };
   x?: LegendMark;
+  ex?: Express;
 }
 
 /** 범례의 모든 항목. 숨긴 것도 들어간다. */
@@ -39,6 +41,10 @@ export function items(): Item[] {
   const g = app.map.legend,
     all: Item[] = [
       ...app.map.lines.map((l) => ({ k: "l-" + l.id, l })),
+      /* 이름과 색이 같은 급행은 한 번만 */
+      ...(visible.line === false ? [] : app.map.express)
+        .filter((e, i, a) => a.findIndex((o) => o.ko == e.ko && o.color == e.color) == i)
+        .map((ex) => ({ k: "e-" + ex.id, ex })),
       ...usedIcons().map((icon) => ({ k: icon.k, icon })),
       ...(g.add || []).map((x) => ({ k: x.id, x })),
     ];
@@ -143,6 +149,14 @@ export function legend(): LegendView | null {
           ? `<rect x="${x0 + 31 * s}" y="${y}" width="${18 * s}" height="${72 * s}" fill="${l.color}"/>`
           : line(`M${x0 + 40 * s} ${y}v${72 * s}`, l, 18 * s);
       return name(x0 + 68 * s);
+    }
+    if (e.ex) {
+      const w = Math.max(3, Math.min(8, e.ex.w * 1.6)) * s,
+        x = x0 + (g.row ? 95 : 40) * s;
+      o +=
+        `<path d="${g.row ? `M${x0 + 40 * s} ${m}h${110 * s}` : `M${x} ${y}v${72 * s}`}" stroke="${e.ex.color}" stroke-width="${round1(w)}"/>` +
+        stopSvg(e.ex, [x, m], 9 * s);
+      return name(x0 + (g.row ? 166 : 68) * s);
     }
     const v = e.x,
       sym = v && SYMBOLS.some(([k]) => k == v.sym) ? v.sym : null;

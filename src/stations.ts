@@ -1,6 +1,7 @@
 import type { Box, Line, MapPath, Point, Station, Vec } from "./types";
 import { REACH, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
-import { crossingNear, hostsOf } from "./geometry";
+import { expressOn, mergeStops, trackOf } from "./express";
+import { crossingNear, hostsOf, project } from "./geometry";
 import { refresh } from "./panel";
 import { snapStation } from "./snap";
 import { app, commit, lineOf, onlySelected } from "./state";
@@ -34,6 +35,21 @@ function clutter(s: Station, others: Box[]) {
   if (!b) return 0;
   const nx = Math.max(2, Math.ceil(b.w / 8)),
     ny = Math.max(2, Math.ceil(b.h / 8));
+  /* 이 역 옆을 지나는 급행선 */
+  const tracks = [...new Set(hostsOf(s.pts[0], app.map, 60).map((h) => h.q.id))]
+    .flatMap(expressOn)
+    .flatMap((e) => {
+      const P = trackOf(e)?.P ?? [];
+      return P.slice(1).flatMap((c, i) => {
+        const a = P[i];
+        return Math.min(a[0], c[0]) > b.x + b.w + 9 ||
+          Math.max(a[0], c[0]) < b.x - 9 ||
+          Math.min(a[1], c[1]) > b.y + b.h + 9 ||
+          Math.max(a[1], c[1]) < b.y - 9
+          ? []
+          : [{ a, b: c, r: e.w / 2 + 3 }];
+      });
+    });
   let n = 0;
   for (let i = 0; i <= nx; i++)
     for (let j = 0; j <= ny; j++) {
@@ -44,6 +60,7 @@ function clutter(s: Station, others: Box[]) {
         p[0] > app.map.w ||
         p[1] > app.map.h ||
         others.some((o) => p[0] > o.x && p[0] < o.x + o.w && p[1] > o.y && p[1] < o.y + o.h) ||
+        tracks.some((t) => project(p, t.a, t.b).d < t.r) ||
         hostsOf(p, shownPaths(), 40).some((h) => h.d < (lineOf(h.q.line)?.w ?? 13) / 2)
       )
         n++;
@@ -188,6 +205,10 @@ function absorb(s: Station, rest: Station[]) {
   if (named) for (const k of ["ko", "en", "koSub", "enSub", "note"] as const) s[k] = named[k];
   s.ic = [...new Set([s, ...rest].flatMap((o) => o.ic || []))];
   app.map.stations = app.map.stations.filter((o) => !rest.includes(o));
+  mergeStops(
+    rest.map((o) => o.id),
+    s.id,
+  );
 }
 
 /* 합치기 전에 서던 노선이 새 자리를 지나지 않으면 옆에서 함께 서게 한다 */

@@ -3,6 +3,7 @@ import { alignCorners, unbend } from "./align";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
 import { cellsOf, linesOf, nearLines, scaleOf, setOrder, swapLines } from "./bundle";
+import { addExpress, flipSide, labelExpress, reverseExpress, setStops } from "./express";
 import { ICONS, iconNote, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { cutPath, signEnds, toCircle } from "./shape";
@@ -33,6 +34,17 @@ const ACTIONS: Record<string, () => void> = {
   tidy: tidyNames,
   split,
   dup: duplicate,
+  addex: addExpress,
+  exside: flipSide,
+  exlabel: labelExpress,
+  exall: () => setStops(true),
+  exhub: () => setStops(false),
+  expath() {
+    const id = onlySelected("ex")?.path;
+    if (!id) return;
+    app.sel = [{ t: "path", id }];
+    refresh();
+  },
   legtidy: tidyLegend,
   legback() {
     app.leg = null;
@@ -108,6 +120,7 @@ const ACTIONS: Record<string, () => void> = {
     commit();
     p.pts.reverse();
     /* 오른쪽·왼쪽은 나아가는 방향 기준이라 함께 뒤집는다 */
+    reverseExpress(p);
     if (p.side) p.side = Object.fromEntries(Object.entries(p.side).map(([k, v]) => [k, -v]));
     app.vertex = null;
     refresh();
@@ -334,6 +347,13 @@ document.addEventListener("click", (e) => {
     app.map.lines.splice(i + d, 0, x);
     refresh();
     scheduleSave();
+    return;
+  }
+  if ((b = q("[data-ex]"))) {
+    app.sel = [{ t: "ex", id: b.dataset.ex! }];
+    app.vertex = null;
+    app.tool = "sel";
+    refresh();
     return;
   }
   if ((b = q("[data-legit]"))) {

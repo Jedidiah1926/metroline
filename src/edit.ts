@@ -41,6 +41,12 @@ export function removeSelected() {
       forget("l-" + x.id);
     }
   }
+  /* 본선이 없어진 급행도 함께 지운다 */
+  app.map.express = app.map.express.filter((e) => {
+    if (pathOf(e.path)) return true;
+    forget("e-" + e.id);
+    return false;
+  });
   app.sel = [];
   app.vertex = null;
   if (!lineOf(app.lineId)) app.lineId = app.map.lines[0]?.id;
@@ -64,6 +70,7 @@ export function duplicate() {
       o.x += 30;
       o.y += 30;
     }
+    if ("off" in o && "stops" in o) o.off += Math.sign(o.off) * 16;
     (app.map[COLLECTIONS[s.t]] as { id: string }[]).push(o);
     return { t: s.t, id: o.id } as Selection;
   });
@@ -92,7 +99,7 @@ let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** 방향키로 옮기기. 이어서 누르는 동안은 되돌리기 한 번으로 묶는다. */
 export function nudge(dx: number, dy: number) {
-  if (!app.sel.length || app.sel.every((s) => s.t == "line")) return;
+  if (!app.sel.length || app.sel.every((s) => s.t == "line" || s.t == "ex")) return;
   if (!nudgeTimer) {
     commit();
     if (itemOf()) loosen();

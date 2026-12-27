@@ -331,6 +331,21 @@ export function parseMap(raw: unknown): MetroMap {
     ...(g.bd ? { bd: hexOr(g.bd, "#000000") } : {}),
     ...(g.bw != null ? { bw: Math.min(40, Math.max(0, numOr(g.bw, 8))) } : {}),
   };
+  const st = (id: unknown) => (M.stations.some((x) => x.id === id) ? (id as string) : undefined);
+  M.express = (Array.isArray(o.express) ? o.express : [])
+    .filter((e: Raw) => M.paths.some((p) => p.k == "line" && p.id === e?.path))
+    .map((e: Raw) => ({
+      id: s(e.id) || uid(),
+      path: e.path,
+      ko: s(e.ko),
+      en: s(e.en),
+      color: hexOr(e.color, "#E60012"),
+      w: Math.min(20, Math.max(0.5, numOr(e.w, 3))),
+      off: Math.min(200, Math.max(-200, numOr(e.off, 26) || 26)),
+      ...(st(e.a) ? { a: st(e.a) } : {}),
+      ...(st(e.b) ? { b: st(e.b) } : {}),
+      stops: [...new Set<string>((Array.isArray(e.stops) ? e.stops : []).filter(st))],
+    }));
   const add = (Array.isArray(g.add) ? g.add : [])
     .filter((x: Raw) => /^x-\w+$/.test(x?.id))
     .map((x: Raw) => ({
@@ -344,6 +359,7 @@ export function parseMap(raw: unknown): MetroMap {
     kind(k) ||
     k === "wip" ||
     add.some((x: LegendMark) => x.id === k) ||
+    M.express.some((e) => "e-" + e.id === k) ||
     M.lines.some((l) => "l-" + l.id === k);
   if (Array.isArray(g.ord)) M.legend.ord = [...new Set<string>(g.ord.filter(item))];
   if (g.at && typeof g.at == "object")

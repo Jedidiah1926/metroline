@@ -111,12 +111,17 @@ export const wipSvg = (d: string, c: string, w: number) => {
 /** 범례 항목에 쓸 말. 고치지 않았으면 노선이나 아이콘의 이름 */
 export const iconNote = (k: string) => {
   const n = app.map.legend.ic?.[k],
-    l = k.startsWith("l-") ? lineOf(k.slice(2)) : undefined;
+    l = k.startsWith("l-") ? lineOf(k.slice(2)) : undefined,
+    e = k.startsWith("e-") ? app.map.express.find((e) => "e-" + e.id == k) : undefined;
   return {
     z: n?.z || 1,
     c: n?.c || "#000000",
-    ko: n?.ko ?? l?.ko ?? (k == "wip" ? "건설 중" : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
-    en: n?.en ?? l?.en ?? (k == "wip" ? "Under Construction" : isBuiltin(k) ? ENGLISH[k] : ""),
+    ko:
+      n?.ko ??
+      l?.ko ??
+      e?.ko ??
+      (k == "wip" ? "건설 중" : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
+    en: n?.en ?? l?.en ?? e?.en ?? (k == "wip" ? "Under Construction" : isBuiltin(k) ? ENGLISH[k] : ""),
     on: l ? l.leg : !n?.off,
   };
 };

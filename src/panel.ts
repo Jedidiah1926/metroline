@@ -1,4 +1,4 @@
-import type { Align, Line, MapPath, Point, Rider, Station } from "./types";
+import type { Align, Express, Line, MapPath, Point, Rider, Station } from "./types";
 import { type Order, cellsOf, linesOf, nearLines, ordersAt, ordersOf, together } from "./bundle";
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
@@ -14,6 +14,7 @@ import {
   signLine,
   signOf,
 } from "./icons";
+import { expressAt, expressOn, stopsAlong, trackOf } from "./express";
 import { segsOf } from "./geometry";
 import { type Item, SYMBOLS, itemOf, items, setNote } from "./legend";
 import { draw } from "./render";
@@ -38,17 +39,17 @@ import { HINT, addAlong } from "./tools";
 import { PALETTE, esc, round1 } from "./util";
 
 const field = (k: string, l: string, v: unknown, ty = "text", x = "") =>
-  `<label class="f">${l}<input id="f-${k}" data-f="${k}" type="${ty}" value="${esc(v)}" ${x}></label>`;
+  `<label class="f">${l}<input id="f-${esc(k)}" data-f="${esc(k)}" type="${ty}" value="${esc(v)}" ${x}></label>`;
 
 /* 엔터로 줄을 바꿀 수 있는 칸 */
 const linesField = (k: string, l: string, v: string) =>
   `<label class="f">${l}<textarea id="f-${k}" data-f="${k}" rows="${Math.min(4, v.split("\n").length)}">${esc(v)}</textarea></label>`;
 
 const rangeField = (k: string, l: string, v: number, a: number, b: number, s = 1) =>
-  field(k, `${l} <span data-out="${k}">${v}</span>`, v, "range", `min="${a}" max="${b}" step="${s}"`);
+  field(k, `${l} <span data-out="${esc(k)}">${v}</span>`, v, "range", `min="${a}" max="${b}" step="${s}"`);
 
-const checkField = (k: string, l: string, v?: boolean) =>
-  `<label class="c"><input id="f-${k}" data-f="${k}" type="checkbox" ${v ? "checked" : ""}>${l}</label>`;
+const checkField = (k: string, l: string, v?: boolean, fixed?: boolean) =>
+  `<label class="c"><input id="f-${esc(k)}" data-f="${esc(k)}" type="checkbox" ${v ? "checked" : ""} ${fixed ? "disabled" : ""}>${l}</label>`;
 
 const button = (a: string, l: string, c = "", x = "") =>
   `<button class="b ${c}" data-a="${a}" ${x}>${l}</button>`;
@@ -93,7 +94,7 @@ function propsHtml() {
    ["dot", "작은 점"],
    ["ring", "고리"],
    ["cap", "환승 캡슐"],
- ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요.</p>` : ""}${stopsHtml(o)} <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+ ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요.</p>` : ""}${stopsHtml(o)}${expressHere(o)} <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
   }
   if (s.t == "lab") {
     const o = getItem(s)!;
@@ -116,6 +117,7 @@ function propsHtml() {
   if (s.t == "arr")
     return `<h2>방향 화살표</h2><p class="n">노선을 따라 끌어 옮기면 각도가 저절로 맞아요.</p><div class="bs">${button("rev", "반대로 돌리기", "k")}${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   if (s.t == "leg") return legendHtml();
+  if (s.t == "ex") return expressHtml(getItem(s)!);
   if (s.t == "line") return lineHtml(getItem(s)!);
   const o = getItem(s)!;
   if (o.k == "line") {
@@ -127,16 +129,18 @@ function propsHtml() {
       .map((x) => `<option value="${esc(x.id)}">${esc(x.ko)}</option>`)
       .join(
         "",
-      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}${l.wip ? "" : checkField("wip", "건설 중인 구간", o.wip)}${pathTools(o)}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
+      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}${l.wip ? "" : checkField("wip", "건설 중인 구간", o.wip)}${pathTools(o)}${expressList([o])}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
   }
   return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
 }
 
 /* ---- 범례 ---- */
 
-const itemLabel = ({ k, l, x }: Item) => {
+const itemLabel = ({ k, l, x, ex }: Item) => {
   const n = iconNote(k),
     name = esc(n.ko || n.en || "글자 없음");
+  if (ex)
+    return `<i class="chip" style="background:${ex.color};width:4px"></i><span class="el">${name}</span>`;
   if (l) return `<i class="chip" style="background:${chipStyle(l)}"></i><span class="el">${name}</span>`;
   const sym = x ? SYMBOLS.find(([a]) => a == x.sym)?.[1] : null;
   if (x && sym) return `<span class="el">${name}<small>${sym}</small></span>`;
@@ -184,6 +188,48 @@ function itemHtml({ k, l, x }: Item) {
   }<div class="bs">${l ? button("legline", "노선 색과 선 모양 바꾸기") : ""}${x ? button("dup", "복제") : ""}${n.on ? "" : `<button class="b k" data-legvis="${esc(k)}">범례에 넣기</button>`}${x ? button("del", "삭제", "d") : n.on ? button("del", "범례에서 빼기", "d") : ""}</div><p class="n">끌거나 방향키로 옮겨요. 다른 항목과 줄이 맞으면 달라붙고, Alt를 누르면 자유롭게 움직여요.</p>`;
 }
 
+/* ---- 급행 ---- */
+
+const expressHtml = (e: Express) => {
+  const t = trackOf(e),
+    q = pathOf(e.path),
+    S = q ? stopsAlong(q, e.off) : [],
+    pick = (k: "a" | "b", l: string) =>
+      `<label class="f">${l}<select id="f-${k}" data-f="${k}">${t?.[k] ? "" : `<option value="" selected>선의 끝</option>`}${S.map(({ s }) => `<option value="${esc(s.id)}" ${t?.[k]?.s === s ? "selected" : ""}>${esc(s.ko.replace(/\n/g, " ") || "이름 없는 역")}</option>`).join("")}</select></label>`;
+  return `<h2>급행</h2><p class="n">지도에서 작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이, 끝을 끌면 다니는 구간이 바뀌어요.</p>${field("ko", "이름", e.ko)}${field("en", "영문 이름", e.en)}<div class="g">${pick("a", "시작 역")}${pick("b", "끝 역")}</div>${field("color", "색", e.color, "color")}${swatches}${rangeField("w", "굵기", e.w, 1, 12, 0.2)}${rangeField("exgap", "본선과의 간격", Math.abs(e.off), 5, 120)}<div class="bs">${button("exside", "반대쪽으로")}${button("exlabel", "구간을 지도에 적기")}</div><h3>서는 역</h3><div class="bs">${button("exall", "모두")}${button("exhub", "환승역만")}</div>${(
+    t?.all ?? []
+  )
+    .map(({ s }) =>
+      checkField(
+        `exst-${s.id}`,
+        esc(s.ko.replace(/\n/g, " ") || "이름 없는 역"),
+        t!.stops.has(s.id),
+        t!.a?.s === s || t!.b?.s === s,
+      ),
+    )
+    .join(
+      "",
+    )}<div class="bs">${button("expath", "본선 고르기")}${button("dup", "복제")}${button("del", "급행 삭제", "d")}</div>`;
+};
+
+/* 구간이나 노선에 붙은 급행의 목록 */
+const expressList = (P: MapPath[]) =>
+  `<h3>급행</h3>${P.flatMap((p) => expressOn(p.id))
+    .map((e) => {
+      const t = trackOf(e),
+        n = (x?: { s: Station }) => esc(x?.s.ko.replace(/\n/g, "") ?? "");
+      return `<div class="row"><button class="m" data-ex="${esc(e.id)}"><i class="chip" style="background:${e.color};width:4px"></i><span><b>${esc(e.ko) || "이름 없음"}</b><small>${n(t?.a)}~${n(t?.b)}</small></span></button></div>`;
+    })
+    .join("")}<div class="bs">${button("addex", "급행 넣기")}</div>`;
+
+/* 이 역에 급행이 서는지 */
+const expressHere = (s: Station) => {
+  const E = expressAt(s);
+  return E.length
+    ? `<h3>급행</h3>${E.map(({ e, on, end }) => checkField(`exon-${e.id}`, `${esc(e.ko) || "급행"} 정차${end ? " (끝 역)" : ""}`, on, end)).join("")}`
+    : "";
+};
+
 const signField = (l: Line) =>
   field("sign", "번호나 짧은 이름", l.sign || "", "text", `maxlength="12" placeholder="${esc(signOf(l))}"`);
 
@@ -203,7 +249,7 @@ const noteFields = (k: string) => {
 };
 
 function lineHtml(l: Line) {
-  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p><div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${expressList(app.map.paths.filter((p) => p.k == "line" && p.line == l.id))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
 }
 
 const lineChip = (l: Line) => `<i class="chip" style="background:${chipStyle(l)}"></i>${esc(l.ko)}`;
@@ -338,9 +384,11 @@ export function refresh() {
       ? "합칠 역을 차례로 누르세요. 다시 누르면 빠져요"
       : one && cellsOf(one).length > 1
         ? "색을 끌면 노선 순서가 바뀌어요"
-        : app.tool == "sel" && onlySelected("leg") && !itemOf()
-          ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
-          : HINT[app.tool] || "";
+        : app.tool == "sel" && onlySelected("ex")
+          ? "작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이 바뀌어요"
+          : app.tool == "sel" && onlySelected("leg") && !itemOf()
+            ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
+            : HINT[app.tool] || "";
   document
     .querySelectorAll<HTMLElement>("[data-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));
@@ -366,7 +414,7 @@ $("#body").addEventListener("input", (e) => {
     k = i.dataset.f;
   if (!k) return;
   const v = i.type == "checkbox" ? i.checked : i.type == "number" || i.type == "range" ? +i.value : i.value,
-    out = $(`[data-out="${k}"]`);
+    out = $(`[data-out="${CSS.escape(k)}"]`);
   if (out) out.textContent = String(v);
   if (k == "o-under") {
     if (app.underlay) app.underlay.o = Number(v);
@@ -381,6 +429,25 @@ $("#body").addEventListener("input", (e) => {
   if (li) {
     beginEdit();
     setNote(li[2], li[1] == "on" ? { off: !v } : { [li[1]]: v });
+    draw();
+    scheduleSave();
+    return;
+  }
+  const ex = /^ex(st|on)-(.+)$/.exec(k);
+  if (ex) {
+    const e = ex[1] == "st" ? onlySelected("ex") : app.map.express.find((e) => e.id == ex[2]),
+      id = ex[1] == "st" ? ex[2] : app.sel[0]?.id;
+    if (!e || !id) return;
+    beginEdit();
+    e.stops = [...e.stops.filter((x) => x != id), ...(v ? [id] : [])];
+    draw();
+    scheduleSave();
+    return;
+  }
+  const e1 = onlySelected("ex");
+  if (e1 && k == "exgap") {
+    beginEdit();
+    e1.off = Math.sign(e1.off) * Number(v);
     draw();
     scheduleSave();
     return;
@@ -467,6 +534,10 @@ $("#body").addEventListener("change", (e) => {
     return;
   }
   if (["wip", "row", "lg-fill"].includes(i.dataset.f || "")) drawPanel();
+  if (onlySelected("ex") && ["a", "b"].includes(i.dataset.f || "")) {
+    editing = false;
+    drawPanel();
+  }
   if (i.dataset.f == "line") {
     app.lineId = i.value;
     drawPanel();
