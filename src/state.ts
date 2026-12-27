@@ -23,6 +23,8 @@ export const app: {
   sel: Selection[];
   /** 고른 꼭짓점 번호 */
   vertex: number | null;
+  /** 합칠 역을 차례로 고르는 중 */
+  gather: boolean;
   tool: Tool;
   tab: Tab;
   /** 지금 그리는 노선 */
@@ -49,6 +51,7 @@ export const app: {
   sel: [],
   vertex: null,
   tool: "sel",
+  gather: false,
   tab: "prop",
   lineId: undefined,
   iconKind: "air",

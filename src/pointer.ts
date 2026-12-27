@@ -1,10 +1,10 @@
 import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
 import { $, svg } from "./dom";
-import { flip, flipsOf, lineAt, shiftOf, shownPath } from "./bundle";
+import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
-import { draw, drawOverlay } from "./render";
+import { CHIP, chipsAt, draw, drawOverlay } from "./render";
 import { addVertex, ride, riders, twins } from "./riders";
 import { GRID, snapStation, snapVertex, toGrid } from "./snap";
 import {
@@ -20,8 +20,9 @@ import {
   updateUndoButtons,
   visible,
 } from "./state";
-import { linesAt, snapStop, tidyName } from "./stations";
+import { linesAt, snapStop, spots, tidyMoved, tidyName } from "./stations";
 import { scheduleSave } from "./storage";
+import { toast } from "./toast";
 import { addPath, clickTool, finishDraft, hoverTool } from "./tools";
 import { clone, point, round1, roundVec } from "./util";
 import { setView, toMap, zoom } from "./view";
@@ -35,7 +36,10 @@ export function select(s?: Selection, add?: boolean) {
     const i = app.sel.findIndex((x) => x.t == s.t && x.id == s.id);
     i < 0 ? app.sel.push(s) : app.sel.splice(i, 1);
     app.sel = app.sel.filter((x) => x.t != "line");
-  } else app.sel = s ? [s] : [];
+  } else {
+    app.sel = s ? [s] : [];
+    app.gather = false;
+  }
   app.vertex = null;
   if (s?.t == "path") {
     const p = pathOf(s.id);
@@ -85,7 +89,7 @@ svg.addEventListener("pointerdown", (e) => {
   const v = T.closest<SVGElement>("[data-v]"),
     m = T.closest<SVGElement>("[data-mid]"),
     d = T.closest<SVGElement>("[data-dot]"),
-    f = T.closest<SVGElement>("[data-flip]"),
+    f = T.closest<SVGElement>("[data-chip],[data-near]"),
     h = T.closest<SVGElement>("[data-t]");
   /* 꼭짓점 손잡이는 선 하나만 골랐을 때 나온다 */
   const only = onlySelected("path");
@@ -113,7 +117,24 @@ svg.addEventListener("pointerdown", (e) => {
     return;
   }
   if (f) {
-    app.drag = { ...D, t: "flip", i: +f.dataset.flip! };
+    const at = chipsAt(onlySelected("st")!);
+    if (at)
+      app.drag = {
+        ...D,
+        t: "order",
+        pre,
+        ...at,
+        now: at.ids,
+        was: spots(),
+        i: +(f.dataset.chip ?? f.dataset.near!),
+        x: p[0],
+      };
+    return;
+  }
+  /* 합칠 역을 고르는 중에는 역만, 누를 때마다 더하거나 뺀다 */
+  if (app.gather) {
+    const id = h?.dataset.t == "st" ? h.dataset.id! : null;
+    app.drag = { ...D, t: "box", click: true, add: true, pick: id ? { t: "st", id } : undefined };
     return;
   }
   if (d) {
@@ -296,6 +317,20 @@ svg.addEventListener("pointermove", (e) => {
       ride(drag.R);
       break;
     }
+    case "order": {
+      const { ids, i, x0 } = drag,
+        n = ids.length - 1,
+        x = Math.min(Math.max(p[0], x0 - 10 / app.view.k), x0 + (n * CHIP + 10) / app.view.k),
+        to = Math.min(n, Math.max(0, Math.round(((x - x0) * app.view.k) / CHIP))),
+        now = ids.filter((_, k) => k != i);
+      now.splice(to, 0, ids[i]);
+      drag.x = x;
+      if (now.join("\n") != drag.now.join("\n")) {
+        drag.now = now;
+        setOrder(onlySelected("st")!, now);
+      }
+      break;
+    }
     case "dot": {
       const s = onlySelected("st")!,
         n = snapStation(p, free);
@@ -370,16 +405,18 @@ function pointerUp(e: PointerEvent) {
     draw();
     return;
   }
-  if (d.t == "flip") {
-    const s = onlySelected("st"),
-      f = s && flipsOf(s)[d.i];
-    if (!d.moved && f) {
-      commit();
-      flip(s, f);
-      scheduleSave();
-    }
+  if (d.t == "order") {
+    const s = onlySelected("st");
     tap = null;
+    if (!d.moved && s && d.ids.length == 2) {
+      /* 둘뿐이면 누르기만 해도 바뀐다 */
+      commit();
+      setOrder(s, [...d.ids].reverse());
+      tidyMoved(d.was);
+    } else if (d.moved) tidyMoved(d.was);
+    else toast("색을 끌어서 원하는 자리에 놓으세요");
     refresh();
+    scheduleSave();
     return;
   }
   {
@@ -427,6 +464,7 @@ function pointerUp(e: PointerEvent) {
         if (q.k != "area" && ok(q.k == "river" ? "geo" : q.k) && q.pts.every((p) => In(p[0], p[1])))
           pick("path", q.id);
       app.tab = "prop";
+      if (app.gather) app.sel = app.sel.filter((x) => x.t == "st");
     }
     refresh();
     return;

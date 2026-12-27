@@ -246,7 +246,7 @@ export function parseMap(raw: unknown): MetroMap {
       closed: !!p.closed,
       ...sides(p.side),
     }));
-  const lineIds = (k: "skip" | "ord", v: unknown) => {
+  const lineIds = (k: "skip" | "ord" | "join", v: unknown) => {
     const L = Array.isArray(v) ? v.filter((l) => M.lines.some((x) => x.id === l)) : [];
     return L.length ? { [k]: [...new Set(L)] as string[] } : {};
   };
@@ -269,6 +269,7 @@ export function parseMap(raw: unknown): MetroMap {
       ic: Array.isArray(x.ic) ? [...new Set(x.ic)].filter(kind) : [],
       ...lineIds("skip", x.skip),
       ...lineIds("ord", x.ord),
+      ...lineIds("join", x.join),
     }));
   M.arrows = (o.arrows || []).map((a: Raw) => ({
     id: s(a.id) || uid(),

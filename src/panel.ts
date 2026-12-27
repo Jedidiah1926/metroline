@@ -1,5 +1,5 @@
 import type { Align, Line, MapPath, Point, Rider, Station } from "./types";
-import { type Order, cellsOf, linesOf, ordersAt, ordersOf, together } from "./bundle";
+import { type Order, cellsOf, linesOf, nearLines, ordersAt, ordersOf, together } from "./bundle";
 import { $ } from "./dom";
 import { LINE_STYLES, chipStyle, iconKinds, iconLabel, isBuiltin } from "./icons";
 import { draw } from "./render";
@@ -53,7 +53,7 @@ function propsHtml() {
     const S = app.sel.flatMap((s) => (s.t == "st" ? (getItem(s) ?? []) : [])),
       n = S.length,
       c = S.filter(crossingOf).length;
-    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", "환승역으로 묶기", "k")}</div><p class="n">고른 역 ${n}개를 환승역 하나로 합쳐요.</p>` : ""}${c ? `<div class="bs">${button("link", `노선이 만나는 역 ${c}개를 각각 환승역으로`)}</div>` : ""}${n ? `<div class="bs">${button("tidy", "겹친 이름 정리")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", `역 ${n}개를 하나로 합치기`, "k")}</div><p class="n">이름은 처음 고른 역의 것이 남아요.</p>` : ""}${c ? `<div class="bs">${button("link", `노선이 만나는 역 ${c}개를 각각 환승역으로`)}</div>` : ""}${n ? `<div class="bs">${button("tidy", "겹친 이름 정리")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   }
   const s = app.sel[0];
   if (!s || !getItem(s))
@@ -64,7 +64,7 @@ function propsHtml() {
  <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
   if (s.t == "st") {
     const o = getItem(s)!;
-    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${stationOrder(o)}${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
+    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${app.map.stations.length > 1 ? `<div class="bs">${button("gather", "다른 역과 합치기")}</div>` : ""}${stationOrder(o)}${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
  <h3>이름 옆 아이콘</h3><div class="ics">${iconKinds()
    .map(
      (k) =>
@@ -139,14 +139,17 @@ const ordersHtml = (O: Order[]) =>
 /* 역에 모인 노선의 순서. 바로 보이게 역 이름보다 앞에 둔다 */
 function stationOrder(s: Station) {
   const C = cellsOf(s);
-  return `${ordersHtml(ordersAt(s))}${C.length > 1 ? `<h3>칸 순서</h3>${orderRow("data-cell", C)}${ORDER_NOTE}` : ""}`;
+  return C.length > 1
+    ? `<h3>칸 순서</h3>${orderRow("data-cell", C)}<p class="n">지도에서 역 곁의 색을 끌어 옮겨도 돼요. 나란히 달리는 노선은 함께 달리는 길에서도 자리가 바뀌어요.</p>`
+    : ordersHtml(ordersAt(s));
 }
 
 /* 지나는 노선이 여럿일 때: 서지 않고 지나치는 노선 */
 function stopsHtml(s: Station) {
-  const L = linesOf(s);
+  const on = linesOf(s),
+    L = [...on, ...nearLines(s)];
   if (L.length < 2) return "";
-  return `<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${!s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
+  return `<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${on.includes(l) && !s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
 }
 
 function vertexFields(o: MapPath) {
@@ -196,7 +199,12 @@ export function drawPanel() {
 
 export function drawToolStrip() {
   const a = $("#act");
-  a.hidden = !(app.draft && !app.draft.rect);
+  const n = app.tool == "sel" ? app.sel.filter((s) => s.t == "st").length : 0;
+  a.hidden = !(app.draft && !app.draft.rect) && n < 2 && !app.gather;
+  if (!app.draft && !a.hidden)
+    a.innerHTML =
+      (n > 1 ? `<button data-a="merge">역 ${n}개를 하나로 합치기</button>` : "<i></i>") +
+      (app.gather ? `<button data-a="ungather">취소</button>` : "");
   if (app.draft && !a.hidden)
     a.innerHTML =
       (app.draft.pts.length > 1 ? `<button data-a="fin">그리기 끝내기</button>` : "<i></i>") +
@@ -229,7 +237,13 @@ export function refresh() {
   drawToolStrip();
   $("#mapName").textContent = app.map.name;
   updateUndoButtons();
-  $("#hint").textContent = HINT[app.tool] || "";
+  const one = app.tool == "sel" && !app.gather && onlySelected("st");
+  $("#hint").textContent =
+    app.gather && app.tool == "sel"
+      ? "합칠 역을 차례로 누르세요. 다시 누르면 빠져요"
+      : one && cellsOf(one).length > 1
+        ? "색을 끌면 노선 순서가 바뀌어요"
+        : HINT[app.tool] || "";
   document
     .querySelectorAll<HTMLElement>("[data-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));
