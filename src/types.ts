@@ -76,6 +76,20 @@ export interface Station {
   join?: string[];
   /** 노선의 칸 순서를 직접 정했을 때 */
   ord?: string[];
+  /** 짧은 선과 번호로만 알려 주는 환승 노선 */
+  tr?: Transfer[];
+  /** 그 번호를 둘 방위와, 짧은 선의 길이. 길이가 없으면 알아서 정한다 */
+  td?: string;
+  tl?: number;
+}
+
+/** 지도에 그리지 않은 환승 노선 하나. */
+export interface Transfer {
+  /** 번호나 이름, 색 */
+  t: string;
+  c: string;
+  /** 번호 쪽에만 선을 긋는다 */
+  h?: boolean;
 }
 
 export interface Arrow {
@@ -337,6 +351,8 @@ export type Drag = DragBase &
         x: number;
       }
     | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[]; leg?: string }
+    /** 환승 번호를 끌어 방향과 길이를 바꾸는 중 */
+    | { t: "tr"; id: string }
     /** 급행선을 끌어 간격을 바꾸거나(side), 끝을 끌어 구간을 바꾸거나(a, b), 정차역을 누르는 중(stop) */
     | { t: "ex"; id: string; k: "side" | "a" | "b" | "stop"; st?: string }
     /** 범례 안의 항목을 옮기는 중 */

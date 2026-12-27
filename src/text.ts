@@ -8,7 +8,7 @@ const measure = document.createElement("canvas").getContext("2d")!;
 
 export const fontOf = (t: TextRun) => `${t.i ? "italic " : ""}${t.w} ${t.s}px ${FONT}`;
 
-const textWidth = (t: TextRun) => {
+export const widthOf = (t: TextRun) => {
   measure.font = fontOf(t);
   return measure.measureText(t.t).width - t.t.length * t.s * 0.02;
 };
@@ -50,7 +50,7 @@ export function boxOf(T: TextRun[]): Box | null {
   let x = 1e9,
     X = -1e9;
   for (const t of T) {
-    const w = textWidth(t),
+    const w = widthOf(t),
       l = t.a == "end" ? t.x - w : t.a == "middle" ? t.x - w / 2 : t.x;
     x = Math.min(x, l);
     X = Math.max(X, l + w);
@@ -75,7 +75,7 @@ export function stationIcons(s: Station): { k: string; z: number; w: number; x: 
       a: s.al,
     },
     z = t.s * 1.04,
-    w = t.t ? textWidth(t) : 0,
+    w = t.t ? widthOf(t) : 0,
     d = t.a == "end" ? -1 : 1,
     x = t.a == "middle" ? t.x + w / 2 : t.x + w * d;
   let g = 6;
@@ -113,6 +113,12 @@ export function markerBox(s: Station) {
     Y = P.map((p) => p[1]),
     r = s.mk == "dot" ? 7 * Math.max(1, scaleOf(s)) : (s.mk == "cap" ? 17 : 12) * scaleOf(s);
   return { l: Math.min(...X) - r, r: Math.max(...X) + r, t: Math.min(...Y) - r, b: Math.max(...Y) + r };
+}
+
+/** 역 표시가 차지하는 네모. */
+export function tidyBox(s: Station): Box {
+  const k = markerBox(s);
+  return { x: k.l, y: k.t, w: k.r - k.l, h: k.b - k.t };
 }
 
 /** 이름을 역의 어느 쪽에 둘지. d는 "n", "se" 같은 방위. */

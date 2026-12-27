@@ -13,7 +13,7 @@ import type {
   Vec,
 } from "./types";
 import { $, svg } from "./dom";
-import { arrowSpot, lineAt } from "./bundle";
+import { arrowSpot, lineAt, shownPaths, steady } from "./bundle";
 import { hostsOf, insidePolygon } from "./geometry";
 import { ICONS, isBuiltin, signLine, signSize } from "./icons";
 import { drawToolStrip, refresh } from "./panel";
@@ -24,6 +24,7 @@ import { snapDraw, snapStation } from "./snap";
 import { NEW_NAME, crossingOf, linesAt, linkCrossings, linkPath, snapStop, tidyName } from "./stations";
 import { app, commit, lineOf, locked, pathOf, visible } from "./state";
 import { scheduleSave } from "./storage";
+import { markerBox, stationBox } from "./text";
 import { toast } from "./toast";
 import { PALETTE, clone, point, uid } from "./util";
 import { toMap } from "./view";
@@ -108,8 +109,40 @@ function stopGhost(p: Vec, free: boolean): SnapPoint {
   return linesAt(q) > 1 ? Object.assign(q as Point, { hit: true }) : q;
 }
 
-export function hoverTool(e: PointerEvent) {
-  const p = toMap(e.clientX, e.clientY);
+/** 역 도구로도 이미 있는 역이나 이름은 바로 집을 수 있다. 노선 위에 걸친 이름은 노선이 먼저다. */
+export function grabAt(p: Vec): { s: Station; txt: boolean } | null {
+  let best: Station | null = null,
+    least = Infinity;
+  for (const s of app.map.stations) {
+    const b = markerBox(s),
+      d = Math.hypot(Math.max(b.l - p[0], 0, p[0] - b.r), Math.max(b.t - p[1], 0, p[1] - b.b)),
+      c = Math.hypot((b.l + b.r) / 2 - p[0], (b.t + b.b) / 2 - p[1]);
+    if (d <= 3 / app.view.k && c < least) {
+      best = s;
+      least = c;
+    }
+  }
+  if (best) return { s: best, txt: false };
+  if (hostsOf(p, shownPaths(), 80).some((h) => h.d <= (lineOf(h.q.line)?.w ?? 13) / 2 + 3 / app.view.k))
+    return null;
+  const on = [...app.map.stations].reverse().find((s) => {
+    const b = stationBox(s);
+    return b && p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h;
+  });
+  return on ? { s: on, txt: true } : null;
+}
+
+export const hoverTool = (e: MouseEvent) => steady(() => hover(e));
+
+function hover(e: MouseEvent) {
+  const p = toMap(e.clientX, e.clientY),
+    old = app.tool == "st" && grabAt(p);
+  if (app.tool == "st") svg.style.cursor = old ? "move" : "crosshair";
+  if (old) {
+    app.ghost = null;
+    drawOverlay();
+    return;
+  }
   app.ghost = isDrawTool(app.tool)
     ? snapDraw(p, app.tool, e.shiftKey)
     : app.tool == "st"
@@ -269,6 +302,7 @@ export function clickTool(p: Vec, e: PointerEvent) {
         dy: 0,
       };
     app.map.stations.push(s);
+    app.ghost = null;
     tidyName(s);
     select({ t: "st", id: s.id });
     refresh();

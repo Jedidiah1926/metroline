@@ -15,6 +15,8 @@ import {
   steady,
 } from "./bundle";
 import { expressSvg, stopSize, trackData, trackOf } from "./express";
+import { linesAt } from "./stations";
+import { slashSvg, slashesOf } from "./transfer";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, signLine, signText } from "./icons";
@@ -97,6 +99,7 @@ function mapPieces(): string[] {
         o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-dasharray="${p.w! * 4.4} ${p.w! * 2.4}"/>`;
   all.push(o);
   o = "";
+  if (on("st")) all.push(app.map.stations.map(slashSvg).join(""));
   if (on("line"))
     all.push(
       ...pieces(app.map.lines, 1, (l) =>
@@ -158,7 +161,7 @@ function stationSvg(s: Station): string {
 
 export const allTexts = () => [
   ...(visible.lab === false ? [] : app.map.labels.flatMap(labelText)),
-  ...(visible.st === false ? [] : app.map.stations.flatMap(stationText)),
+  ...(visible.st === false ? [] : app.map.stations.flatMap((s) => [...stationText(s), ...slashesOf(s).T])),
   ...(visible.ico === false
     ? []
     : app.map.icons.flatMap((i) => {
@@ -225,7 +228,11 @@ export function drawHits(L: ReturnType<typeof legend>) {
       o += `<rect data-t="${t}" data-id="${esc(id)}"${x || ""} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>`;
   };
   if (ok("lab")) for (const l of app.map.labels) R("lab", l.id, boxOf(labelText(l)), turn(l));
-  if (ok("st")) for (const s of app.map.stations) R("st", s.id, stationBox(s), ' data-txt="1"');
+  if (ok("st"))
+    for (const s of app.map.stations) {
+      R("st", s.id, stationBox(s), ' data-txt="1"');
+      R("st", s.id, slashesOf(s).box, ' data-tr="1"');
+    }
   if (ok("ico")) for (const i of app.map.icons) R("ico", i.id, iconBox(i));
   if (ok("arr"))
     for (const a of app.map.arrows) {
@@ -422,7 +429,22 @@ export function drawOverlay() {
         (o += `<circle cx="${q[0]}" cy="${q[1]}" r="${5 * z}" fill="#fff" stroke="${C}" stroke-width="${2 * z}"/>`),
     );
   }
-  if (app.ghost && app.tool != "sel")
+  if (app.ghost && app.tool == "st") {
+    /* 누르면 놓일 역을 그 자리에 미리 보여 준다. 노선 위가 아니면 점선 고리로 */
+    const n = linesAt([app.ghost[0], app.ghost[1]]),
+      s = {
+        pts: [[app.ghost[0], app.ghost[1]]],
+        mk: n > 1 ? "cap" : "dot",
+        size: 23,
+        dx: 0,
+        dy: 0,
+      } as unknown as Station,
+      b = markerBox(s),
+      r = Math.max(b.r - b.l, b.b - b.t) / 2 + 3 * z;
+    o +=
+      `<g opacity="${n ? 1 : 0.55}">${stationSvg(s)}</g>` +
+      `<circle cx="${round1((b.l + b.r) / 2)}" cy="${round1((b.t + b.b) / 2)}" r="${round1(Math.max(r, 9 * z))}" fill="none" stroke="${n ? C : "var(--ink2)"}" stroke-width="${2 * z}"${n ? "" : ` stroke-dasharray="${3 * z}"`}/>`;
+  } else if (app.ghost && app.tool != "sel")
     o += `<circle cx="${app.ghost[0]}" cy="${app.ghost[1]}" r="${(app.ghost.hit ? 9 : 5) * z}" fill="${app.ghost.hit ? "none" : C}" stroke="${C}" stroke-width="${2 * z}"/>`;
   if (app.drag?.t == "box" && app.drag.b)
     o += `<rect x="${app.drag.b.x}" y="${app.drag.b.y}" width="${app.drag.b.w}" height="${app.drag.b.h}" fill="#0b5cff22" stroke="${C}" stroke-width="${z}"/>`;

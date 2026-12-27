@@ -1,7 +1,7 @@
 import type { MapPath, PathKind, Point, SnapPoint, Vec } from "./types";
-import { follow, pull } from "./bundle";
+import { follow, pull, shownPaths } from "./bundle";
 import { corner, hostsOf, intersect, onCurve } from "./geometry";
-import { app, options } from "./state";
+import { app, lineOf, options } from "./state";
 import { round1, roundVec } from "./util";
 
 export const GRID = 10;
@@ -119,10 +119,24 @@ export function snapVertex(p: Vec, q: MapPath, i: number, free?: boolean): Vec {
   return [toGrid(p[0]), toGrid(p[1])];
 }
 
+/** 노선에 붙는 거리. 크게 확대해도 눈에 보이는 선의 몸통 위라면 어디든 붙는다. */
+export function touch(p: Vec): number {
+  const on = hostsOf(p, shownPaths(), 80).find((h) => h.d <= (lineOf(h.q.line)?.w ?? 13) * 0.75 + 2);
+  return Math.max(14 / app.view.k, on ? on.d + 0.5 : 0);
+}
+
+/* 확대하면 격자도 촘촘해져서 커서에서 멀리 튀지 않는다 */
+const fine = () => [GRID, 5, 2].find((g) => g * app.view.k <= 14) ?? 1;
+
 export function snapStation(at: Vec, free?: boolean): Vec {
-  const p = free ? at : pull(at, 14 / app.view.k);
-  const h = free ? undefined : hostsOf(p, app.map, 14 / app.view.k)[0];
-  if (!h) return [toGrid(p[0]), toGrid(p[1])];
+  const tol = touch(at),
+    p = free ? at : pull(at, tol);
+  const h = free ? undefined : hostsOf(p, app.map, tol)[0];
+  if (!h) {
+    const g = options.grid && !free ? fine() : 1;
+    return [Math.round(p[0] / g) * g, Math.round(p[1] / g) * g];
+  }
+  const step = Math.min(5, fine());
   if (h.v != null) return [round1(h.x), round1(h.y)];
   const a = h.q.pts[h.i],
     b = h.q.pts[h.j],
@@ -130,13 +144,13 @@ export function snapStation(at: Vec, free?: boolean): Vec {
   if (options.grid) {
     if (Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[0] - b[0]) > 20)
       return on([
-        Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), Math.round(h.x / 5) * 5)),
+        Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), Math.round(h.x / step) * step)),
         h.y,
       ]);
     if (Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - b[1]) > 20)
       return on([
         h.x,
-        Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), Math.round(h.y / 5) * 5)),
+        Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), Math.round(h.y / step) * step)),
       ]);
   }
   return [round1(h.x), round1(h.y)];

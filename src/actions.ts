@@ -14,6 +14,7 @@ import { linkSelected, makeTransfer, merge, spots, tidyMoved, tidyName, tidyName
 import { scheduleSave } from "./storage";
 import { boxOf, labelText, placeName, stationText } from "./text";
 import { toast } from "./toast";
+import { dropTransfer, turnSlashes } from "./transfer";
 import { finishDraft, newLine, setTool, waterCol } from "./tools";
 import { fit, zoom } from "./view";
 
@@ -340,6 +341,8 @@ document.addEventListener("click", (e) => {
     scheduleSave();
     return;
   }
+  if ((b = q("[data-way]"))) return turnSlashes(b.dataset.way!);
+  if ((b = q("[data-rmtr]"))) return dropTransfer(+b.dataset.rmtr!);
   if ((b = q("[data-mv]"))) {
     const [i, d] = b.dataset.mv!.split(",").map(Number);
     commit();

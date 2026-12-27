@@ -35,6 +35,7 @@ import {
 } from "./state";
 import { crossingOf, transferPlan } from "./stations";
 import { scheduleSave } from "./storage";
+import { addTransfer, transferChoices } from "./transfer";
 import { HINT, addAlong } from "./tools";
 import { PALETTE, esc, round1 } from "./util";
 
@@ -94,7 +95,7 @@ function propsHtml() {
    ["dot", "작은 점"],
    ["ring", "고리"],
    ["cap", "환승 캡슐"],
- ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요.</p>` : ""}${stopsHtml(o)}${expressHere(o)} <h3>이름 위치</h3><div class="dir">${["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"].map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+ ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요.</p>` : ""}${stopsHtml(o)}${expressHere(o)}${transferHtml(o)} <h3>이름 위치</h3><div class="dir">${DIRS.map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
   }
   if (s.t == "lab") {
     const o = getItem(s)!;
@@ -221,6 +222,25 @@ const expressList = (P: MapPath[]) =>
       return `<div class="row"><button class="m" data-ex="${esc(e.id)}"><i class="chip" style="background:${e.color};width:4px"></i><span><b>${esc(e.ko) || "이름 없음"}</b><small>${n(t?.a)}~${n(t?.b)}</small></span></button></div>`;
     })
     .join("")}<div class="bs">${button("addex", "급행 넣기")}</div>`;
+
+const DIRS = ["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"];
+
+/* 짧은 선과 번호로 알려 주는 환승 노선 */
+const transferHtml = (s: Station) => {
+  const { mine, metro } = transferChoices(s),
+    opts = (L: { k: string; ko: string }[]) =>
+      L.map((x) => `<option value="${esc(x.k)}">${esc(x.ko)}</option>`).join("");
+  return `<h3>환승 노선 표시</h3>${s.tr ? "" : `<p class="n">지도에 그리지 않은 노선을 짧은 선과 번호로 알려 줘요.</p>`}${(
+    s.tr ?? []
+  )
+    .map(
+      (t, i) =>
+        `<div class="tr"><input data-f="trc-${i}" id="f-trc-${i}" type="color" value="${t.c}" aria-label="색"><input data-f="trt-${i}" id="f-trt-${i}" value="${esc(t.t)}" maxlength="20" aria-label="번호나 이름"><button class="b d" data-rmtr="${i}" aria-label="${esc(t.t)} 빼기">빼기</button></div>${checkField(`trh-${i}`, "한쪽에만 긋기", t.h)}`,
+    )
+    .join(
+      "",
+    )}<label class="f"><select id="f-addtr" aria-label="환승 노선 넣기"><option value="">+ 환승 노선 넣기</option>${mine.length ? `<optgroup label="이 지도의 노선">${opts(mine)}</optgroup>` : ""}<option value="+">번호와 색 직접 정하기</option><optgroup label="수도권 노선">${opts(metro)}</optgroup></select></label>${s.tr ? `<div class="dir">${DIRS.map((d) => (d ? `<button data-way="${d.slice(0, -1)}" aria-pressed="${d.slice(0, -1) == s.td}" aria-label="번호를 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-way="auto" aria-label="번호를 겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">번호를 끌면 방향과 길이가 바뀌어요.</p>` : ""}`;
+};
 
 /* 이 역에 급행이 서는지 */
 const expressHere = (s: Station) => {
@@ -433,6 +453,17 @@ $("#body").addEventListener("input", (e) => {
     scheduleSave();
     return;
   }
+  const tr = /^tr([tch])-(\d+)$/.exec(k);
+  if (tr) {
+    const t = onlySelected("st")?.tr?.[+tr[2]];
+    if (!t) return;
+    beginEdit();
+    if (tr[1] == "h") v ? (t.h = true) : delete t.h;
+    else t[tr[1] as "t" | "c"] = String(v);
+    draw();
+    scheduleSave();
+    return;
+  }
   const ex = /^ex(st|on)-(.+)$/.exec(k);
   if (ex) {
     const e = ex[1] == "st" ? onlySelected("ex") : app.map.express.find((e) => e.id == ex[2]),
@@ -528,6 +559,10 @@ $("#body").addEventListener("input", (e) => {
 $("#body").addEventListener("change", (e) => {
   const i = e.target as HTMLInputElement | HTMLSelectElement;
   if (["checkbox", "range", "color", "select-one"].includes(i.type)) editing = false;
+  if (i.id == "f-addtr") {
+    if (i.value) addTransfer(i.value);
+    return;
+  }
   if (i.id == "f-along" && i.value) {
     const p = onlySelected("path");
     if (p) addAlong(p, i.value);

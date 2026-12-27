@@ -1,5 +1,5 @@
 import type { Express, MapPath, Station, Vec } from "./types";
-import { markerPts, scaleOf, shownPath, shownPaths } from "./bundle";
+import { markerPts, once, perDraw, scaleOf, shownPath, shownPaths } from "./bundle";
 import { corner, hostsOf, intersect, segsOf } from "./geometry";
 import { refresh } from "./panel";
 import { app, commit, lineOf, onlySelected, pathOf } from "./state";
@@ -153,7 +153,16 @@ export interface Track {
 }
 
 /** 급행이 다니는 곳. 붙어 있던 구간이 없으면 null. */
-export function trackOf(e: Express): Track | null {
+export const trackOf = (e: Express) => once(tracks(), e, findTrack);
+
+/* 모듈이 서로를 불러오므로 처음 쓸 때 등록한다 */
+let known: Map<Express, Track | null> | null = null;
+function tracks() {
+  if (!known) perDraw.push((known = new Map()));
+  return known;
+}
+
+function findTrack(e: Express): Track | null {
   const q = pathOf(e.path);
   if (!q || q.k != "line") return null;
   const P = parallelTo(shownPath(q), e.off);
