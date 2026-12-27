@@ -2,6 +2,7 @@ import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, V
 import { alignCorners, unbend } from "./align";
 import { $, svg } from "./dom";
 import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
+import { clearNames, dragEnd, dragSide, sortEnds, toggleStop, trackOf } from "./express";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
@@ -125,6 +126,20 @@ svg.addEventListener("pointerdown", (e) => {
     app.drag = { ...D, t: "size", pre, d: grip.dataset.grip!, b: { x: L.x, y: L.y, w: L.w, h: L.h } };
     return;
   }
+  const ex = T.closest<SVGElement>("[data-end],[data-stop]"),
+    e1 = onlySelected("ex");
+  if (ex && e1) {
+    sortEnds(e1);
+    app.drag = {
+      ...D,
+      t: "ex",
+      pre,
+      id: e1.id,
+      k: (ex.dataset.end as "a" | "b" | undefined) ?? "stop",
+      st: ex.dataset.stop,
+    };
+    return;
+  }
   if (m && only) {
     const i = +m.dataset.mid!;
     app.drag = { ...D, t: "mid", pre, g: shiftOf(only, i, (i + 1) % only.pts.length), q: only.id, i };
@@ -209,6 +224,13 @@ svg.addEventListener("pointerdown", (e) => {
     refresh();
     return;
   }
+  if (s.t == "ex") {
+    if (!isSel("ex", s.id) || app.sel.length > 1) select(s);
+    app.tab = "prop";
+    app.drag = { ...D, t: "ex", pre, id: s.id, k: "side" };
+    refresh();
+    return;
+  }
   /* 고른 범례를 한 번 더 누르면 그 안의 항목을 고른다. 항목을 고른 뒤에는 다른 항목도 바로 끈다 */
   const hit = s.t == "leg" && onlySelected("leg") ? itemAt(p) : null,
     inside = itemOf();
@@ -260,6 +282,10 @@ svg.addEventListener("pointermove", (e) => {
   if (!drag.moved && dc < 4) return;
   if (!drag.moved) {
     drag.moved = true;
+    if (drag.t == "ex" && drag.k == "stop") {
+      /* 정차역 동그라미를 끌면 선을 끄는 것과 같다 */
+      drag.k = "side";
+    }
     if (drag.pre) commit(drag.pre);
     if (drag.t == "item") loosen();
   }
@@ -360,6 +386,11 @@ svg.addEventListener("pointermove", (e) => {
       }
       break;
     }
+    case "ex": {
+      const e = getItem({ t: "ex", id: drag.id });
+      if (e && drag.k != "stop") drag.k == "side" ? dragSide(e, p) : dragEnd(e, drag.k, p);
+      break;
+    }
     case "item":
       app.guides = dropAt(drag.k, dx, dy, free);
       break;
@@ -448,6 +479,13 @@ function pointerUp(e: PointerEvent) {
     scheduleSave();
     return;
   }
+  if (d.t == "ex" && !d.moved && d.k != "side") {
+    const e = getItem({ t: "ex", id: d.id }),
+      t = e && trackOf(e);
+    tap = null;
+    if (e) toggleStop(e, d.st ?? t?.[d.k == "b" ? "b" : "a"]?.s.id ?? "");
+    return;
+  }
   if (d.t == "order") {
     const s = onlySelected("st");
     tap = null;
@@ -518,6 +556,8 @@ function pointerUp(e: PointerEvent) {
     return;
   }
   if (d.moved && d.pre) {
+    const e = d.t == "ex" && d.k == "side" ? getItem({ t: "ex", id: d.id }) : null;
+    if (e) clearNames(e);
     if (isSel("leg", "leg")) app.map.legend.y = Math.round(legend()?.y ?? app.map.legend.y);
     if (d.t == "obj" && d.o.length == 1 && "mk" in d.o[0].v) {
       const s = onlySelected("st");

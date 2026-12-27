@@ -1,4 +1,5 @@
 import type { Icon, Line, MapPath, Point, Vec } from "./types";
+import { cutExpress, riding } from "./express";
 import { crossingNear, hostsOf } from "./geometry";
 import { signKind, signSize } from "./icons";
 import { refresh } from "./panel";
@@ -56,9 +57,11 @@ export function cutPath() {
   if (!q || v == null || q.closed || v < 1 || v > q.pts.length - 2) return;
   commit();
   const o: MapPath = { ...clone(q), id: uid(), pts: clone(q.pts.slice(v)) };
+  const was = riding(q);
   q.pts = q.pts.slice(0, v + 1);
   for (const p of [q.pts[v], o.pts[0]]) p.length = 2 as Point["length"];
   app.map.paths.splice(app.map.paths.indexOf(q) + 1, 0, o);
+  cutExpress(q, o, was);
   app.vertex = null;
   app.sel = [{ t: "path", id: o.id }];
   refresh();

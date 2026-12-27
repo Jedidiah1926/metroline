@@ -22,6 +22,7 @@ npm run check   # 타입과 코드 모양을 검사합니다
 | `straight.ts` | 각도를 지키며 꼭짓점 옮기기, 45°로 펴기 |
 | `bundle.ts` | 같은 길을 달리는 노선을 나란히 벌리고 순서를 정하기 |
 | `render.ts`, `text.ts`, `icons.ts` | 지도 그리기 |
+| `express.ts` | 본선 옆을 달리는 급행과 정차역 |
 | `legend.ts` | 범례 그리기, 범례 안의 항목 옮기고 고치기 |
 | `pointer.ts`, `keyboard.ts`, `tools.ts`, `edit.ts` | 마우스·터치·키보드 조작 |
 | `panel.ts`, `actions.ts`, `popup.ts`, `mapmenu.ts` | 오른쪽 패널과 메뉴 |

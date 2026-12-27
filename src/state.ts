@@ -99,6 +99,7 @@ export const COLLECTIONS = {
   ico: "icons",
   path: "paths",
   line: "lines",
+  ex: "express",
 } as const;
 
 /** 고른 것의 내용. 이미 지워졌으면 undefined. */

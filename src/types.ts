@@ -163,6 +163,24 @@ export interface LegendMark {
   color: string;
 }
 
+/** 본선 옆을 나란히 달리는 급행. 정차역마다 작은 고리를 그린다. */
+export interface Express {
+  id: string;
+  /** 붙어 있는 구간(MapPath)의 id */
+  path: string;
+  ko: string;
+  en: string;
+  color: string;
+  w: number;
+  /** 본선과의 간격. 나아가는 방향의 오른쪽이 +, 왼쪽이 - */
+  off: number;
+  /** 다니는 구간의 두 끝 역. 없으면 선의 끝까지 */
+  a?: string;
+  b?: string;
+  /** 서는 역들. 끝 역은 적지 않아도 선다 */
+  stops: string[];
+}
+
 /** 저장하고 내보내는 지도 전체. */
 export interface MetroMap {
   v: 2;
@@ -178,6 +196,7 @@ export interface MetroMap {
   logos: Logo[];
   labels: Label[];
   legend: Legend;
+  express: Express[];
 }
 
 /** 고를 수 있는 것의 종류와 그 내용. */
@@ -189,6 +208,7 @@ export interface Items {
   path: MapPath;
   line: Line;
   leg: Legend;
+  ex: Express;
 }
 export type ItemKind = keyof Items;
 export type Selection = { [K in ItemKind]: { t: K; id: string } }[ItemKind];
@@ -317,6 +337,8 @@ export type Drag = DragBase &
         x: number;
       }
     | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[]; leg?: string }
+    /** 급행선을 끌어 간격을 바꾸거나(side), 끝을 끌어 구간을 바꾸거나(a, b), 정차역을 누르는 중(stop) */
+    | { t: "ex"; id: string; k: "side" | "a" | "b" | "stop"; st?: string }
     /** 범례 안의 항목을 옮기는 중 */
     | { t: "item"; k: string }
     /** 범례의 크기를 바꾸는 중. d는 잡은 쪽(n, s, e, w) */

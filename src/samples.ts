@@ -317,6 +317,7 @@ export function viceCity(): MetroMap {
       T("리오나이다 호수", "Lake Leonida", 958, 612, "#62A5C6"),
       T("벅스킨 습지", "Buckskin Swamp", 679, 1065, "#62A5C6"),
     ],
+    express: [],
     legend: { on: true, x: 1350, y: 1637, w: 445, s: 1 },
   };
 }
@@ -407,6 +408,7 @@ export function blank(): MetroMap {
     logos: [],
     icons: [],
     labels: [],
+    express: [],
     legend: { on: true, x: 40, y: 40, w: 320, s: 0.7 },
   };
 }

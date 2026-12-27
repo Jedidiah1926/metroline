@@ -14,6 +14,7 @@ import {
   shownPaths,
   steady,
 } from "./bundle";
+import { expressSvg, stopSize, trackData, trackOf } from "./express";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, signLine, signText } from "./icons";
@@ -105,6 +106,7 @@ function mapPieces(): string[] {
         ),
       ),
     );
+  if (on("line")) all.push(app.map.express.map(expressSvg).join(""));
   if (on("arr"))
     for (const a of app.map.arrows) {
       const h = arrowSpot(a);
@@ -212,6 +214,12 @@ export function drawHits(L: ReturnType<typeof legend>) {
   P("geo", (p) => p.k == "river");
   P("border", (p) => p.k == "border");
   P("line", (p) => p.k == "line");
+  if (ok("line"))
+    for (const e of app.map.express) {
+      const t = trackOf(e);
+      if (t)
+        o += `<path data-t="ex" data-id="${esc(e.id)}" d="${trackData(t.P)}" fill="none" stroke="transparent" stroke-width="${Math.max(stopSize(e) * 2 + 2, 12 / app.view.k)}" pointer-events="stroke"/>`;
+    }
   const R = (t: ItemKind, id: string, b: Box | null, x?: string) => {
     if (b)
       o += `<rect data-t="${t}" data-id="${esc(id)}"${x || ""} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>`;
@@ -335,6 +343,22 @@ export function drawOverlay() {
       if (it)
         o += `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="${4 * z}" fill="#0b5cff14" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
       else if (L && app.sel.length == 1 && !locked.leg && app.drag?.t != "item") o += gripsSvg(L, z);
+    }
+    if (s.t == "ex") {
+      const e = getItem(s),
+        t = e && trackOf(e);
+      if (!e || !t) continue;
+      o += `<path d="${trackData(t.P)}" fill="none" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
+      if (app.sel.length > 1) continue;
+      const r = Math.max(stopSize(e), 6 * z);
+      for (const x of t.all) {
+        const on = t.stops.has(x.s.id),
+          end = x === t.a ? "a" : x === t.b ? "b" : null,
+          at = `cx="${x.p[0]}" cy="${x.p[1]}"`;
+        o +=
+          `<circle ${at} r="${r}" fill="${on ? (end ? C : "#fff") : "var(--panel)"}" stroke="${on ? C : "var(--ink2)"}" stroke-width="${2 * z}"${on ? "" : ` stroke-dasharray="${2.5 * z}" opacity=".8"`}/>` +
+          `<circle ${end ? `data-end="${end}"` : `data-stop="${esc(x.s.id)}"`} ${at} r="${Math.max(r + 2 * z, 11 * z)}" fill="transparent" style="cursor:${end ? "grab" : "pointer"}"><title>${esc(x.s.ko)} · ${end ? "끌어서 다니는 구간 바꾸기" : on ? "누르면 지나가요" : "누르면 서요"}</title></circle>`;
+      }
     }
     if (s.t == "lab") {
       const v = getItem(s);
