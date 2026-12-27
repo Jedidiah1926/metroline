@@ -28,6 +28,12 @@ export const ICONS = {
     (c: string) =>
       `<path stroke="#fff" stroke-width="2.2" stroke-linecap="round" d="M8 17l-2.5 4M16 17l2.5 4M7 19.2h10"/><rect x="5" y="2.5" width="14" height="14.5" rx="3" fill="#fff"/><path fill="${c}" d="M7.5 5.5h9V10h-9z"/><circle cx="8.7" cy="13.5" r="1.3" fill="${c}"/><circle cx="15.3" cy="13.5" r="1.3" fill="${c}"/>`,
   ],
+  bus: [
+    "고속버스터미널",
+    "#D4620A",
+    (c: string) =>
+      `<path fill="#fff" d="M3.5 4.5h15.2c1.5 0 2.4.8 2.8 2.2l1.2 4.6c.2.7.3 1.3.3 2v3.2c0 .8-.6 1.4-1.4 1.4H2.4C1.6 17.9 1 17.3 1 16.5V7c0-1.5 1-2.5 2.5-2.5z"/><path fill="${c}" d="M3.3 7h4v4.2h-4zM8.9 7h4v4.2h-4zM14.5 7h4.4l1.1 4.2h-5.5z"/><circle cx="6.5" cy="18" r="2.7" fill="#fff" stroke="${c}" stroke-width="1.6"/><circle cx="17.5" cy="18" r="2.7" fill="#fff" stroke="${c}" stroke-width="1.6"/>`,
+  ],
 } satisfies Record<string, [string, string, (c: string) => string]>;
 
 export const isBuiltin = (k: string): k is BuiltinIcon => Object.hasOwn(ICONS, k);
@@ -44,6 +50,7 @@ const ENGLISH: Record<BuiltinIcon, string> = {
   port: "Port",
   hsr: "High-speed Rail",
   rail: "Railway",
+  bus: "Express Bus Terminal",
 };
 
 /* ---- 노선 번호 동그라미 ---- */
