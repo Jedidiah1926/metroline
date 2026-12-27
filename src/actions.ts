@@ -3,9 +3,10 @@ import { alignCorners, unbend } from "./align";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
 import { cellsOf, linesOf, nearLines, scaleOf, setOrder, swapLines } from "./bundle";
-import { ICONS, isBuiltin, readLogo } from "./icons";
+import { ICONS, iconNote, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { cutPath, signEnds, toCircle } from "./shape";
+import { addItem, items, moveItem, setNote, tidyLegend } from "./legend";
 import { closePop, openPop } from "./popup";
 import { app, commit, getItem, locked, onlySelected, stepHistory, visible } from "./state";
 import { linkSelected, makeTransfer, merge, spots, tidyMoved, tidyName, tidyNames } from "./stations";
@@ -32,6 +33,27 @@ const ACTIONS: Record<string, () => void> = {
   tidy: tidyNames,
   split,
   dup: duplicate,
+  legtidy: tidyLegend,
+  legback() {
+    app.leg = null;
+    refresh();
+  },
+  legname() {
+    const n = app.leg && app.map.legend.ic?.[app.leg];
+    if (!n) return;
+    commit();
+    delete n.ko;
+    delete n.en;
+    refresh();
+    scheduleSave();
+  },
+  legline() {
+    const id = app.leg?.slice(2);
+    if (!id) return;
+    app.sel = [{ t: "line", id }];
+    app.leg = null;
+    refresh();
+  },
   del: removeSelected,
   newline() {
     commit();
@@ -310,6 +332,37 @@ document.addEventListener("click", (e) => {
     commit();
     const [x] = app.map.lines.splice(i, 1);
     app.map.lines.splice(i + d, 0, x);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-legit]"))) {
+    app.leg = b.dataset.legit!;
+    refresh();
+    return;
+  }
+  if ((b = q("[data-legmv]"))) {
+    const [i, d] = b.dataset.legmv!.split(",").map(Number);
+    moveItem(items()[i].k, d);
+    return;
+  }
+  if ((b = q("[data-legvis]"))) {
+    const k = b.dataset.legvis!;
+    commit();
+    setNote(k, { off: iconNote(k).on });
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-legadd]"))) {
+    addItem(b.dataset.legadd!);
+    return;
+  }
+  if ((b = q("[data-legsym]"))) {
+    const x = app.map.legend.add?.find((x) => x.id == app.leg);
+    if (!x) return;
+    commit();
+    x.sym = b.dataset.legsym!;
     refresh();
     scheduleSave();
     return;

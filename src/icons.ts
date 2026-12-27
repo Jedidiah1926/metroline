@@ -101,13 +101,16 @@ export const wipSvg = (d: string, c: string, w: number) => {
   return `<path d="${d}" fill="none" stroke-linejoin="round" stroke="${c}" stroke-width="${t}" stroke-dasharray="${round2(t * 2.4)} ${round2(t * 1.7)}"/>`;
 };
 
-/** 범례에 쓸 아이콘의 뜻. 고치지 않았으면 기본 이름 */
+/** 범례 항목에 쓸 말. 고치지 않았으면 노선이나 아이콘의 이름 */
 export const iconNote = (k: string) => {
-  const n = app.map.legend.ic?.[k];
+  const n = app.map.legend.ic?.[k],
+    l = k.startsWith("l-") ? lineOf(k.slice(2)) : undefined;
   return {
-    ko: n?.ko ?? (k == "wip" ? "건설 중" : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
-    en: n?.en ?? (k == "wip" ? "Under Construction" : isBuiltin(k) ? ENGLISH[k] : ""),
-    on: !n?.off,
+    z: n?.z || 1,
+    c: n?.c || "#000000",
+    ko: n?.ko ?? l?.ko ?? (k == "wip" ? "건설 중" : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
+    en: n?.en ?? l?.en ?? (k == "wip" ? "Under Construction" : isBuiltin(k) ? ENGLISH[k] : ""),
+    on: l ? l.leg : !n?.off,
   };
 };
 
