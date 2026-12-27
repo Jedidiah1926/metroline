@@ -16,6 +16,7 @@ import {
 } from "./bundle";
 import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, lineSvg } from "./icons";
+import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
 import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
 import { FONT, esc, round1, round2 } from "./util";
@@ -92,9 +93,10 @@ export function mapSvg() {
         o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-dasharray="${p.w! * 4.4} ${p.w! * 2.4}"/>`;
   if (on("line")) {
     for (const l of app.map.lines)
-      for (const p of app.map.paths)
-        if (p.k == "line" && p.line == l.id)
-          o += lineSvg(pathData(shownPath(p).pts, p.closed), l.color, l.w, l.sty);
+      o += lineSvgs(
+        l,
+        app.map.paths.filter((p) => p.k == "line" && p.line == l.id),
+      );
   }
   if (on("arr"))
     for (const a of app.map.arrows) {
