@@ -830,6 +830,20 @@ export function swapCells(s: Station, a: string, b: string) {
   s.ord = cellsOf(s).map((l) => (l.id == a ? b : l.id == b ? a : l.id));
 }
 
+/** 역에서 자리를 맞바꿀 수 있는 이웃한 두 노선. c는 나란히 달리는 통로, 없으면 이 역만의 칸. */
+export interface Flip {
+  c?: number;
+  a: Line;
+  b: Line;
+}
+export function flipsOf(s: Station): Flip[] {
+  const pairs = (L: Line[], c?: number) => L.slice(1).map((b, i): Flip => ({ c, a: L[i], b })),
+    all = [...pairs(cellsOf(s)), ...ordersAt(s).flatMap((o) => pairs(o.lines, o.c))];
+  return all.filter((f, i) => all.findIndex((g) => g.a == f.a && g.b == f.b) == i);
+}
+export const flip = (s: Station, f: Flip) =>
+  f.c == null ? swapCells(s, f.a.id, f.b.id) : swapLines(f.c, f.a.id, f.b.id);
+
 /** 역을 지나는 모든 노선. */
 export const linesOf = (s: Station) =>
   app.map.lines.filter((l) => s.pts.some((p) => hostsOf(p, app.map, 4).some((h) => h.q.line == l.id)));

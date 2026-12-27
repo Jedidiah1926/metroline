@@ -1,6 +1,6 @@
 import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
 import { $, svg } from "./dom";
-import { lineAt, shiftOf, shownPath } from "./bundle";
+import { flip, flipsOf, lineAt, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
@@ -85,6 +85,7 @@ svg.addEventListener("pointerdown", (e) => {
   const v = T.closest<SVGElement>("[data-v]"),
     m = T.closest<SVGElement>("[data-mid]"),
     d = T.closest<SVGElement>("[data-dot]"),
+    f = T.closest<SVGElement>("[data-flip]"),
     h = T.closest<SVGElement>("[data-t]");
   /* 꼭짓점 손잡이는 선 하나만 골랐을 때 나온다 */
   const only = onlySelected("path");
@@ -109,6 +110,10 @@ svg.addEventListener("pointerdown", (e) => {
   if (m && only) {
     const i = +m.dataset.mid!;
     app.drag = { ...D, t: "mid", pre, g: shiftOf(only, i, (i + 1) % only.pts.length), q: only.id, i };
+    return;
+  }
+  if (f) {
+    app.drag = { ...D, t: "flip", i: +f.dataset.flip! };
     return;
   }
   if (d) {
@@ -363,6 +368,18 @@ function pointerUp(e: PointerEvent) {
   if (!d || e.type == "pointercancel") {
     if (app.draft?.rect) app.draft = null;
     draw();
+    return;
+  }
+  if (d.t == "flip") {
+    const s = onlySelected("st"),
+      f = s && flipsOf(s)[d.i];
+    if (!d.moved && f) {
+      commit();
+      flip(s, f);
+      scheduleSave();
+    }
+    tap = null;
+    refresh();
     return;
   }
   {

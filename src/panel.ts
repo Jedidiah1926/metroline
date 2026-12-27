@@ -64,7 +64,7 @@ function propsHtml() {
  <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
   if (s.t == "st") {
     const o = getItem(s)!;
-    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
+    return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${stationOrder(o)}${field("ko", "역 이름", o.ko)}${field("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
  <h3>이름 옆 아이콘</h3><div class="ics">${iconKinds()
    .map(
      (k) =>
@@ -136,12 +136,17 @@ const ordersHtml = (O: Order[]) =>
     ? `<h3>나란한 노선 순서</h3>${O.map(({ c, lines }) => orderRow(`data-swap="${c}"`, lines)).join("")}${ORDER_NOTE}`
     : "";
 
-/* 지나는 노선이 여럿일 때: 순서와, 서지 않고 지나치는 노선 */
+/* 역에 모인 노선의 순서. 바로 보이게 역 이름보다 앞에 둔다 */
+function stationOrder(s: Station) {
+  const C = cellsOf(s);
+  return `${ordersHtml(ordersAt(s))}${C.length > 1 ? `<h3>칸 순서</h3>${orderRow("data-cell", C)}${ORDER_NOTE}` : ""}`;
+}
+
+/* 지나는 노선이 여럿일 때: 서지 않고 지나치는 노선 */
 function stopsHtml(s: Station) {
   const L = linesOf(s);
   if (L.length < 2) return "";
-  const C = cellsOf(s);
-  return `${ordersHtml(ordersAt(s))}${C.length > 1 ? `<h3>칸 순서</h3>${orderRow("data-cell", C)}${ORDER_NOTE}` : ""}<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${!s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
+  return `<h3>서는 노선</h3><div class="ics">${L.map((l) => `<button class="b" data-stop="${esc(l.id)}" aria-pressed="${!s.skip?.includes(l.id)}">${lineChip(l)}</button>`).join("")}</div>`;
 }
 
 function vertexFields(o: MapPath) {
