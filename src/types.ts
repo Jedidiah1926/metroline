@@ -253,6 +253,7 @@ export type Drag = DragBase &
       }
     | { t: "whole"; q: string; o: Point[]; R: Rider[] }
     | { t: "dot"; i: number }
+    | { t: "flip"; i: number }
     | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[] }
     | { t: "box"; b?: Box }
   );

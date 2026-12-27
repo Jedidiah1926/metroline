@@ -1,6 +1,16 @@
 import type { Box, ItemKind, Layer, MapPath, Station, TextRun, Vec } from "./types";
 import { $ } from "./dom";
-import { arrowSpot, capDots, dotScale, markerPts, marksOf, scaleOf, shownPath, steady } from "./bundle";
+import {
+  arrowSpot,
+  capDots,
+  dotScale,
+  flipsOf,
+  markerPts,
+  marksOf,
+  scaleOf,
+  shownPath,
+  steady,
+} from "./bundle";
 import { pathData, segsOf } from "./geometry";
 import { iconSvg, lineSvg } from "./icons";
 import { app, getItem, lineOf, locked, visible } from "./state";
@@ -176,6 +186,22 @@ export function drawHits(L: ReturnType<typeof legend>) {
   $("#hits").style.pointerEvents = app.tool == "sel" ? "" : "none";
 }
 
+/* 고른 환승역 곁에 띄우는 순서 바꾸기 단추. 이름이 없는 쪽에 놓는다 */
+function flipSvg(s: Station, z: number) {
+  const F = s.mk == "cap" ? flipsOf(s) : [];
+  if (!F.length) return "";
+  const k = markerBox(s),
+    b = stationBox(s),
+    x = (k.l + k.r) / 2,
+    up = k.t - 31 * z,
+    name = b ? b.y + b.h / 2 : Infinity,
+    y = name >= (k.t + k.b) / 2 - 1 && up - 18 * z > app.view.y ? up : k.b + 31 * z;
+  return F.map(
+    ({ a, b }, i) =>
+      `<g data-flip="${i}" transform="translate(${x + (i - (F.length - 1) / 2) * 76 * z} ${y}) scale(${z})" style="cursor:pointer"><title>${esc(a.ko)}, ${esc(b.ko)} 자리 바꾸기</title><rect x="-35" y="-17" width="70" height="34" rx="17" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><circle cx="-21" r="6" fill="${a.color}"/><circle cx="21" r="6" fill="${b.color}"/><path d="M-8-4H8M4-8l4 4-4 4M8 5H-8M-4 1l-4 4 4 4" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+  ).join("");
+}
+
 export function drawOverlay() {
   const z = 1 / app.view.k,
     C = "var(--sel)";
@@ -216,6 +242,7 @@ export function drawOverlay() {
             (o += `<circle data-dot="${i}" cx="${x}" cy="${y}" r="${Math.max(9 * scaleOf(v), 8 * z)}" fill="transparent" stroke="${C}" stroke-width="${2 * z}" style="cursor:move"/>`),
         );
     }
+    if (s.t == "st" && app.sel.length == 1 && !app.drag?.moved) o += flipSvg(getItem(s)!, z);
     if (s.t == "path") {
       const w = getItem(s);
       if (!w) continue;
