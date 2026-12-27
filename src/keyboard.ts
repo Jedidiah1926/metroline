@@ -72,7 +72,7 @@ document.addEventListener("keydown", (e) => {
     } else removeSelected();
     return;
   }
-  if (e.key == " " && !/BUTTON|INPUT/.test(focus?.tagName || "")) {
+  if (e.key == " " && !/BUTTON|INPUT|TEXTAREA/.test(focus?.tagName || "")) {
     e.preventDefault();
     app.space = true;
     svg.style.cursor = "grab";

@@ -15,7 +15,7 @@ import type {
 import { $, svg } from "./dom";
 import { arrowSpot, lineAt } from "./bundle";
 import { hostsOf, insidePolygon } from "./geometry";
-import { ICONS, isBuiltin } from "./icons";
+import { ICONS, isBuiltin, signLine, signSize } from "./icons";
 import { drawToolStrip, refresh } from "./panel";
 import { select } from "./pointer";
 import { drawOverlay, legend } from "./render";
@@ -311,7 +311,7 @@ export function clickTool(p: Vec, e: PointerEvent) {
       kind: app.iconKind,
       x: Math.round(p[0]),
       y: Math.round(p[1]),
-      size: 44,
+      size: signLine(app.iconKind) ? signSize(signLine(app.iconKind)!) : 44,
       color: isBuiltin(app.iconKind) ? ICONS[app.iconKind][1] : "#FFFFFF",
     };
     app.map.icons.push(n);
@@ -362,6 +362,6 @@ export function newLine() {
   app.lineId = l.id;
   const g = app.map.legend,
     L = legend();
-  if (L && g.y + L.h > app.map.h - 8) g.y = Math.max(8, Math.round(app.map.h - 8 - L.h));
+  if (L && Math.max(g.y, L.y) + L.h > app.map.h - 8) g.y = Math.max(8, Math.round(app.map.h - 8 - L.h));
   return l;
 }

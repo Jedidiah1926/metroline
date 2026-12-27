@@ -33,7 +33,10 @@ export function removeSelected() {
     const list: { id: string }[] = app.map[COLLECTIONS[x.t]],
       i = list.findIndex((o) => o.id == x.id);
     if (i >= 0) list.splice(i, 1);
-    if (x.t == "line") app.map.paths = app.map.paths.filter((p) => p.line != x.id);
+    if (x.t == "line") {
+      app.map.paths = app.map.paths.filter((p) => p.line != x.id);
+      app.map.icons = app.map.icons.filter((i) => i.kind != "n-" + x.id);
+    }
   }
   app.sel = [];
   app.vertex = null;

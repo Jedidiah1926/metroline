@@ -4,6 +4,7 @@ import { parseMap } from "./load";
 import { closePop, openPop } from "./popup";
 import { allTexts, legend, mapSvg, textSvg } from "./render";
 import { blank, haekyeong, viceCity } from "./samples";
+import { seoul } from "./seoul";
 import { app, snapshot } from "./state";
 import { discardChanges, flushSave, maps, openMap, openNew, pullMaps, putMap } from "./storage";
 import { toast } from "./toast";
@@ -22,7 +23,7 @@ $("#mapBtn").onclick = (e) => {
         `<div class="row ${id == app.mapId ? "cur" : ""}"><button class="m" data-open="${esc(id)}"><span><b>${esc(m.name)}</b><small>${m.updatedAt > 1 ? new Date(+m.updatedAt).toLocaleDateString("ko-KR") : "새 형식으로 바꿔 두었어요"}</small></span></button><button class="b d" data-rm="${esc(id)}">삭제</button></div>`,
     ).join("") +
       (L.length ? "<hr>" : "") +
-      `<button class="it" data-x="new">새 지도</button><button class="it" data-x="copy">지금 지도 복제</button><button class="it" data-x="load">편집 파일 불러오기</button><hr><button class="it" data-x="vice">예시: 바이스 시티</button><button class="it" data-x="hae">예시: 해경특별시</button>`,
+      `<button class="it" data-x="new">새 지도</button><button class="it" data-x="copy">지금 지도 복제</button><button class="it" data-x="load">편집 파일 불러오기</button><hr><button class="it" data-x="seoul">예시: 서울 지하철</button><button class="it" data-x="vice">예시: 바이스 시티</button><button class="it" data-x="hae">예시: 해경특별시</button>`,
   );
 };
 
@@ -64,6 +65,7 @@ $("#pop").onclick = async (e) => {
     toast("복제한 지도를 열었어요");
   }
   if (x == "load") $("#fJson").click();
+  if (x == "seoul") openNew(seoul());
   if (x == "vice") openNew(viceCity());
   if (x == "hae") openNew(haekyeong());
   if (x == "svg") {

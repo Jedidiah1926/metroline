@@ -1,5 +1,6 @@
 import type { Arrow, Hit, Line, MapPath, Point, Station, Vec } from "./types";
 import { corner, hostsOf, intersect, onCurve } from "./geometry";
+import { underWork } from "./icons";
 import { app, lineOf } from "./state";
 import { round1 } from "./util";
 
@@ -751,6 +752,8 @@ interface Spot {
   p: Vec;
   /** 그 자리에서 노선의 방향들 */
   ang: number[];
+  /** 짓고 있는 구간에만 놓였는지 */
+  wip: boolean;
   q: MapPath;
 }
 const parallel = (a: number, b: number) => Math.abs(Math.sin(a - b)) < 0.2;
@@ -770,6 +773,7 @@ function spotsAt(p: Point | Vec, skip: string[] = []): Spot[] {
           q,
           p: n ? [round1(n.x), round1(n.y)] : [p[0], p[1]],
           ang: H.filter((h) => h.d < H[0].d + 1).map((h) => h.ang),
+          wip: H.every((h) => underWork(h.q)),
         },
       ];
     }),
@@ -876,6 +880,8 @@ interface Mark {
   p: Vec;
   /** 그 점이 놓인 노선. 여럿이 만나면 가장 굵은 것, 빈 곳이면 없음 */
   l?: Line;
+  /** 짓고 있는 구간에만 놓였는지 */
+  wip?: boolean;
 }
 
 /** 작은 점이나 고리를 이루는 점들과, 저마다 놓인 노선. */
@@ -884,10 +890,14 @@ export const marksOf = (s: Station) => once(marks, s, findMarks);
 function findMarks(s: Station): Mark[] {
   return s.pts.flatMap((v): Mark[] => {
     const S = spotsAt(v, s.skip),
-      l = S.map((x) => x.l).sort((a, b) => b.w - a.w)[0];
+      top = [...S].sort((a, b) => Number(a.wip) - Number(b.wip) || b.l.w - a.l.w)[0];
     return (
-      sideBySide(S)?.on.map((x) => ({ p: x.p, l: x.l })) ?? [
-        { p: layout().shown.size ? meeting(S, [v[0], v[1]]) : [v[0], v[1]], l },
+      sideBySide(S)?.on.map((x) => ({ p: x.p, l: x.l, wip: x.wip })) ?? [
+        {
+          p: layout().shown.size ? meeting(S, [v[0], v[1]]) : [v[0], v[1]],
+          l: top?.l,
+          wip: top?.wip,
+        },
       ]
     );
   });

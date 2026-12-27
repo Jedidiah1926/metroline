@@ -1,6 +1,17 @@
-import type { Align, LineStyle, MapPath, Marker, MetroMap, PathKind, Point, Station, Vec } from "./types";
+import type {
+  Align,
+  IconNote,
+  LineStyle,
+  MapPath,
+  Marker,
+  MetroMap,
+  PathKind,
+  Point,
+  Station,
+  Vec,
+} from "./types";
 import { hostsOf, onCurve, project, segsOf } from "./geometry";
-import { ICONS, LINE_STYLES, LOGO_SRC, isBuiltin } from "./icons";
+import { ICONS, LINE_STYLES, LOGO_SRC, isBuiltin, signKind } from "./icons";
 import { blank } from "./samples";
 import { placeName } from "./text";
 import { hexOr, numOr, point, round1, roundVec, uid } from "./util";
@@ -226,6 +237,9 @@ export function parseMap(raw: unknown): MetroMap {
       "solid",
     ),
     leg: l.leg !== false,
+    ...(l.ring ? { ring: true } : {}),
+    ...(l.wip ? { wip: true } : {}),
+    ...(l.sign ? { sign: s(l.sign).slice(0, 12) } : {}),
   }));
   M.paths = o.paths
     .filter(
@@ -244,6 +258,7 @@ export function parseMap(raw: unknown): MetroMap {
       w: numOr(p.w, 15),
       pts: p.pts.map(pt),
       closed: !!p.closed,
+      ...(p.wip ? { wip: true } : {}),
       ...sides(p.side),
     }));
   const lineIds = (k: "skip" | "ord" | "join", v: unknown) => {
@@ -278,7 +293,7 @@ export function parseMap(raw: unknown): MetroMap {
     rev: !!a.rev,
   }));
   M.icons = (o.icons || [])
-    .filter((i: Raw) => kind(i.kind))
+    .filter((i: Raw) => kind(i?.kind) || M.lines.some((l) => signKind(l) === i?.kind))
     .map((i: Raw) => ({
       id: s(i.id) || uid(),
       kind: i.kind,
@@ -298,6 +313,7 @@ export function parseMap(raw: unknown): MetroMap {
     al: al(t.al),
     it: !!t.it,
     wt: numOr(t.wt, 400),
+    ...(numOr(t.rot, 0) ? { rot: numOr(t.rot, 0) } : {}),
   }));
   const g = o.legend || {};
   M.legend = {
@@ -306,7 +322,23 @@ export function parseMap(raw: unknown): MetroMap {
     y: numOr(g.y, 40),
     w: numOr(g.w, 400),
     s: numOr(g.s, 1),
+    ...(numOr(g.cols, 1) > 1 ? { cols: Math.min(8, Math.round(numOr(g.cols, 1))) } : {}),
+    ...(g.row ? { row: true } : {}),
   };
+  const notes = Object.entries((g.ic as Record<string, Raw>) || {}).filter(
+    ([k, n]) => (kind(k) || k == "wip") && n,
+  );
+  if (notes.length)
+    M.legend.ic = Object.fromEntries(
+      notes.map(([k, n]): [string, IconNote] => [
+        k,
+        {
+          ...(n.ko != null ? { ko: s(n.ko) } : {}),
+          ...(n.en != null ? { en: s(n.en) } : {}),
+          ...(n.off ? { off: true } : {}),
+        },
+      ]),
+    );
   return heal(M);
 }
 

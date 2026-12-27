@@ -94,8 +94,9 @@ function shapeOf(q: MapPath): Shape {
   return s;
 }
 
-/* 점 p에서 가장 가까운 곳을 구간과 호마다 하나씩. i·j·t는 꺾은선 기준, v·u는 호 기준 */
-function curveHits(q: MapPath, p: Point | Vec): Hit[] {
+/* 점 p에서 가장 가까운 곳을 구간과 호마다 하나씩. i·j·t는 꺾은선 기준, v·u는 호 기준.
+   far보다 먼 것이 뻔한 구간과 호는 재지 않고 건너뛴다 */
+function curveHits(q: MapPath, p: Point | Vec, far = Infinity): Hit[] {
   const P = q.pts,
     n = P.length,
     K = shapeOf(q).corners,
@@ -108,7 +109,14 @@ function curveHits(q: MapPath, p: Point | Vec): Hit[] {
         L = dx * dx + dy * dy;
       return L ? Math.max(0, Math.min(1, ((h[0] - a[0]) * dx + (h[1] - a[1]) * dy) / L)) : 0;
     };
-  for (const [i, j] of segsOf(q)) {
+  const away = (a: Point | Vec, b: Point | Vec, c: Point | Vec = b) =>
+    p[0] < Math.min(a[0], b[0], c[0]) - far ||
+    p[0] > Math.max(a[0], b[0], c[0]) + far ||
+    p[1] < Math.min(a[1], b[1], c[1]) - far ||
+    p[1] > Math.max(a[1], b[1], c[1]) + far;
+  for (let i = 0; i < (q.closed ? n : n - 1); i++) {
+    const j = (i + 1) % n;
+    if (away(P[i], P[j])) continue;
     const h = project(p, K[i]?.e || P[i], K[j]?.s || P[j]);
     r.push({
       x: h.x,
@@ -122,7 +130,8 @@ function curveHits(q: MapPath, p: Point | Vec): Hit[] {
     });
   }
   K.forEach((k, v) => {
-    if (!k) return;
+    /* 호는 두 끝과 꼭짓점이 이루는 세모 안에 있다 */
+    if (!k || away(k.s, P[v], k.e)) return;
     let u = wrapAngle(wrapAngle(Math.atan2(p[1] - k.o[1], p[0] - k.o[0]) - k.a0)) / k.da;
     if (!(u >= 0 && u <= 1))
       u = Math.hypot(p[0] - k.s[0], p[1] - k.s[1]) <= Math.hypot(p[0] - k.e[0], p[1] - k.e[1]) ? 0 : 1;
@@ -178,7 +187,7 @@ export function hostsOf(
     const s = shapeOf(q),
       far = tol + 1;
     if (p[0] < s.x0 - far || p[0] > s.x1 + far || p[1] < s.y0 - far || p[1] > s.y1 + far) continue;
-    for (const h of curveHits(q, p)) if (h.d <= tol) r.push(h);
+    for (const h of curveHits(q, p, far)) if (h.d <= tol) r.push(h);
   }
   return r.sort((a, b) => a.d - b.d);
 }

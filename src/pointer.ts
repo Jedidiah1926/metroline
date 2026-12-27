@@ -5,7 +5,7 @@ import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
-import { CHIP, chipsAt, draw, drawOverlay } from "./render";
+import { CHIP, chipsAt, draw, drawOverlay, legend } from "./render";
 import { addVertex, ride, riders, twins } from "./riders";
 import { GRID, snapStation, snapVertex, toGrid } from "./snap";
 import {
@@ -203,6 +203,8 @@ svg.addEventListener("pointerdown", (e) => {
   }
   if (!isSel(s.t, s.id)) select(s);
   else app.tab = "prop";
+  /* 지도 끝에 걸려 밀려나 있던 범례는 보이는 자리에서부터 끈다 */
+  if (s.t == "leg") app.map.legend.y = Math.round(legend()?.y ?? app.map.legend.y);
   const txt = h.dataset.txt && app.sel.length == 1;
   app.drag = {
     ...D,
@@ -484,6 +486,7 @@ function pointerUp(e: PointerEvent) {
     return;
   }
   if (d.moved && d.pre) {
+    if (isSel("leg", "leg")) app.map.legend.y = Math.round(legend()?.y ?? app.map.legend.y);
     if (d.t == "obj" && d.o.length == 1 && "mk" in d.o[0].v) {
       const s = onlySelected("st");
       if (s && s.mk != d.o[0].v.mk) tidyName(s, true);
