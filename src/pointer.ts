@@ -1,4 +1,5 @@
 import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
+import { alignCorners } from "./align";
 import { $, svg } from "./dom";
 import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
 import { hostsOf, intersect } from "./geometry";
@@ -89,10 +90,15 @@ svg.addEventListener("pointerdown", (e) => {
   const v = T.closest<SVGElement>("[data-v]"),
     m = T.closest<SVGElement>("[data-mid]"),
     d = T.closest<SVGElement>("[data-dot]"),
+    al = T.closest<SVGElement>("[data-align]"),
     f = T.closest<SVGElement>("[data-chip],[data-near]"),
     h = T.closest<SVGElement>("[data-t]");
   /* 꼭짓점 손잡이는 선 하나만 골랐을 때 나온다 */
   const only = onlySelected("path");
+  if (al && only) {
+    app.drag = { ...D, t: "align", i: +al.dataset.align! };
+    return;
+  }
   if (v && only) {
     const q = only,
       i = +v.dataset.v!;
@@ -403,6 +409,14 @@ function pointerUp(e: PointerEvent) {
   if (!d || e.type == "pointercancel") {
     if (app.draft?.rect) app.draft = null;
     draw();
+    return;
+  }
+  if (d.t == "align") {
+    const q = onlySelected("path");
+    tap = null;
+    if (!d.moved && q) alignCorners(q, d.i);
+    refresh();
+    scheduleSave();
     return;
   }
   if (d.t == "order") {

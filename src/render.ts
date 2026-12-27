@@ -1,4 +1,5 @@
 import type { Box, ItemKind, Layer, MapPath, Station, TextRun, Vec } from "./types";
+import { unevenOf } from "./align";
 import { $ } from "./dom";
 import {
   arrowSpot,
@@ -186,6 +187,18 @@ export function drawHits(L: ReturnType<typeof legend>) {
   $("#hits").style.pointerEvents = app.tool == "sel" ? "" : "none";
 }
 
+/* 옆 노선과 어긋난 모서리마다, 갈라지는 사이에 맞추기 단추를 놓는다 */
+const alignSvg = (q: MapPath, z: number) =>
+  unevenOf(q)
+    .map(({ i, a, b, u }) => {
+      const x = (a[0] + b[0]) / 2 - u[0] * 44 * z,
+        y = (a[1] + b[1]) / 2 - u[1] * 32 * z,
+        /* 옆 모서리의 높이에서 이 노선까지 */
+        t = (b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1];
+      return `<path d="M${b[0]} ${b[1]}L${a[0] + u[0] * t} ${a[1] + u[1] * t}" stroke="var(--sel)" stroke-width="${2 * z}" stroke-dasharray="${4 * z}" pointer-events="none"/><g data-align="${i}" transform="translate(${x} ${y}) scale(${z})" style="cursor:pointer"><title>옆 노선과 꺾이는 높이 맞추기</title><rect x="-32" y="-16" width="64" height="32" rx="16" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><text y="5" font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)">맞추기</text></g>`;
+    })
+    .join("");
+
 /** 순서 칩 사이의 간격. 화면 픽셀 */
 export const CHIP = 34;
 
@@ -274,6 +287,7 @@ export function drawOverlay() {
       const v = shownPath(w);
       o += `<path d="${pathData(v.pts, v.closed)}" fill="none" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
       if (app.sel.length == 1) {
+        if (!app.drag?.moved) o += alignSvg(w, z);
         for (const [i, j] of segsOf(v)) {
           const a = v.pts[i],
             b = v.pts[j];

@@ -255,6 +255,8 @@ export type Drag = DragBase &
       }
     | { t: "whole"; q: string; o: Point[]; R: Rider[] }
     | { t: "dot"; i: number }
+    /** 모서리 맞추기 단추를 누르는 중 */
+    | { t: "align"; i: number }
     | {
         /** 환승역의 색을 끌어 순서를 바꾸는 중. x0, y는 첫 색의 자리, x는 끄는 색의 자리 */
         t: "order";
