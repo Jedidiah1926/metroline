@@ -64,7 +64,9 @@ export interface Station {
   ic?: string[];
   /** 지나지만 서지 않는 노선 */
   skip?: string[];
-  /** 엇갈려 만나는 노선의 칸 순서를 직접 정했을 때 */
+  /** 역 자리를 지나지는 않지만 옆에서 함께 서는 노선들 */
+  join?: string[];
+  /** 노선의 칸 순서를 직접 정했을 때 */
   ord?: string[];
 }
 
@@ -253,7 +255,17 @@ export type Drag = DragBase &
       }
     | { t: "whole"; q: string; o: Point[]; R: Rider[] }
     | { t: "dot"; i: number }
-    | { t: "flip"; i: number }
+    | {
+        /** 환승역의 색을 끌어 순서를 바꾸는 중. x0, y는 첫 색의 자리, x는 끄는 색의 자리 */
+        t: "order";
+        i: number;
+        ids: string[];
+        now: string[];
+        was: Map<string, string>;
+        x0: number;
+        y: number;
+        x: number;
+      }
     | { t: "txt" | "obj"; o: Grabbed[]; R: Rider[] }
     | { t: "box"; b?: Box }
   );

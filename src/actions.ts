@@ -1,12 +1,12 @@
 import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
-import { linesOf, scaleOf, swapCells, swapLines } from "./bundle";
+import { cellsOf, linesOf, nearLines, scaleOf, setOrder, swapLines } from "./bundle";
 import { ICONS, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { closePop, openPop } from "./popup";
 import { app, commit, getItem, locked, onlySelected, stepHistory, visible } from "./state";
-import { linkSelected, makeTransfer, merge, tidyName, tidyNames } from "./stations";
+import { linkSelected, makeTransfer, merge, spots, tidyMoved, tidyName, tidyNames } from "./stations";
 import { scheduleSave } from "./storage";
 import { boxOf, labelText, placeName, stationText } from "./text";
 import { toast } from "./toast";
@@ -79,6 +79,15 @@ const ACTIONS: Record<string, () => void> = {
     refresh();
     scheduleSave();
     toast("화살표 방향도 함께 뒤집혔어요");
+  },
+  gather() {
+    app.gather = true;
+    refresh();
+  },
+  ungather() {
+    app.gather = false;
+    app.sel = app.sel.slice(0, 1);
+    refresh();
   },
   adddot() {
     const s = onlySelected("st");
@@ -217,10 +226,16 @@ document.addEventListener("click", (e) => {
     return;
   }
   if ((b = q("[data-cell]"))) {
-    const s = onlySelected("st");
+    const s = onlySelected("st"),
+      { from, to } = b.dataset;
     if (!s) return;
+    const was = spots();
     commit();
-    swapCells(s, b.dataset.from!, b.dataset.to!);
+    setOrder(
+      s,
+      cellsOf(s).map(({ id }) => (id == from ? to! : id == to ? from! : id)),
+    );
+    tidyMoved(was);
     refresh();
     scheduleSave();
     return;
@@ -237,6 +252,16 @@ document.addEventListener("click", (e) => {
       l = b.dataset.stop!;
     if (!s) return;
     commit();
+    /* 옆을 지나는 노선은 누르면 역에 붙고, 다시 누르면 떨어진다 */
+    const side = nearLines(s).some((x) => x.id == l),
+      held = s.join?.includes(l) && !(s.skip?.includes(l) ?? false);
+    if (side || held) {
+      s.join = side ? [...(s.join || []), l] : s.join!.filter((x) => x != l);
+      if (s.ord) s.ord = s.ord.filter((x) => x != l);
+      refresh();
+      scheduleSave();
+      return;
+    }
     const k = s.skip || [];
     s.skip = k.includes(l) ? k.filter((x) => x != l) : [...k, l];
     if (linesOf(s).every((x) => s.skip!.includes(x.id))) s.skip = k;

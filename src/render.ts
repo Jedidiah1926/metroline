@@ -3,8 +3,8 @@ import { $ } from "./dom";
 import {
   arrowSpot,
   capDots,
+  cellsOf,
   dotScale,
-  flipsOf,
   markerPts,
   marksOf,
   scaleOf,
@@ -186,20 +186,44 @@ export function drawHits(L: ReturnType<typeof legend>) {
   $("#hits").style.pointerEvents = app.tool == "sel" ? "" : "none";
 }
 
-/* 고른 환승역 곁에 띄우는 순서 바꾸기 단추. 이름이 없는 쪽에 놓는다 */
-function flipSvg(s: Station, z: number) {
-  const F = s.mk == "cap" ? flipsOf(s) : [];
-  if (!F.length) return "";
+/** 순서 칩 사이의 간격. 화면 픽셀 */
+export const CHIP = 34;
+
+/** 고른 환승역의 순서 칩을 놓을 자리. 이름이 없는 쪽이다. 정할 순서가 없으면 null. */
+export function chipsAt(s: Station) {
+  const L = cellsOf(s),
+    z = 1 / app.view.k;
+  if (L.length < 2) return null;
   const k = markerBox(s),
     b = stationBox(s),
-    x = (k.l + k.r) / 2,
-    up = k.t - 31 * z,
+    up = k.t - 33 * z,
     name = b ? b.y + b.h / 2 : Infinity,
-    y = name >= (k.t + k.b) / 2 - 1 && up - 18 * z > app.view.y ? up : k.b + 31 * z;
-  return F.map(
-    ({ a, b }, i) =>
-      `<g data-flip="${i}" transform="translate(${x + (i - (F.length - 1) / 2) * 76 * z} ${y}) scale(${z})" style="cursor:pointer"><title>${esc(a.ko)}, ${esc(b.ko)} 자리 바꾸기</title><rect x="-35" y="-17" width="70" height="34" rx="17" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><circle cx="-21" r="6" fill="${a.color}"/><circle cx="21" r="6" fill="${b.color}"/><path d="M-8-4H8M4-8l4 4-4 4M8 5H-8M-4 1l-4 4 4 4" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`,
-  ).join("");
+    y = name >= (k.t + k.b) / 2 - 1 && up - 20 * z > app.view.y ? up : k.b + 33 * z;
+  return { ids: L.map((l) => l.id), x0: (k.l + k.r) / 2 - ((L.length - 1) / 2) * CHIP * z, y };
+}
+
+/* 끌어서 순서를 바꾸는 색 칩들 */
+function chipsSvg(s: Station, z: number) {
+  const d = app.drag?.t == "order" ? app.drag : null,
+    at = d || chipsAt(s);
+  if (!at) return "";
+  const ids = d ? d.now : at.ids,
+    held = d?.moved ? d.ids[d.i] : null,
+    end = (ids.length - 1) * CHIP,
+    chip = (id: string, x: number) => {
+      const l = lineOf(id);
+      return `<circle data-chip="${ids.indexOf(id)}" cx="${x}" r="${id == held ? 14 : 12}" fill="${l?.color}" stroke="var(--panel)" stroke-width="2" style="cursor:grab"><title>${esc(l?.ko || "")} · 끌어서 순서 바꾸기</title></circle>`;
+    };
+  return `<g transform="translate(${at.x0} ${at.y}) scale(${z})"><rect x="-32" y="-19" width="${end + 64}" height="38" rx="19" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><path d="M-20-4l-4 4 4 4M${end + 20}-4l4 4-4 4" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${ids
+    .map((_, i) => {
+      /* 칩 사이를 눌러도 가까운 색이 잡힌다 */
+      const l = i ? -CHIP / 2 : -32,
+        r = i < ids.length - 1 ? CHIP / 2 : 32;
+      return `<rect data-near="${i}" x="${i * CHIP + l}" y="-19" width="${r - l}" height="38" fill="transparent" style="cursor:grab"/>`;
+    })
+    .join("")}${ids
+    .map((id, i) => (id == held ? "" : chip(id, i * CHIP)))
+    .join("")}${held ? chip(held, (d!.x - at.x0) / z) : ""}</g>`;
 }
 
 export function drawOverlay() {
@@ -242,7 +266,8 @@ export function drawOverlay() {
             (o += `<circle data-dot="${i}" cx="${x}" cy="${y}" r="${Math.max(9 * scaleOf(v), 8 * z)}" fill="transparent" stroke="${C}" stroke-width="${2 * z}" style="cursor:move"/>`),
         );
     }
-    if (s.t == "st" && app.sel.length == 1 && !app.drag?.moved) o += flipSvg(getItem(s)!, z);
+    if (s.t == "st" && app.sel.length == 1 && !app.gather && (!app.drag?.moved || app.drag.t == "order"))
+      o += chipsSvg(getItem(s)!, z);
     if (s.t == "path") {
       const w = getItem(s);
       if (!w) continue;

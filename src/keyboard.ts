@@ -23,6 +23,7 @@ document.addEventListener("keydown", (e) => {
       focus!.blur();
       return;
     }
+    app.gather = false;
     if (app.draft) {
       app.draft = null;
       app.ghost = null;
