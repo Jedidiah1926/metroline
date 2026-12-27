@@ -83,7 +83,7 @@ let cache: Layout | null = null,
   held = 0;
 /* 한 번 그리는 동안만 기억하는 역 표시 */
 const dots = new Map<Station, Dot[]>(),
-  marks = new Map<Station, Vec[]>();
+  marks = new Map<Station, Mark[]>();
 
 function once<T>(m: Map<Station, T>, s: Station, f: (s: Station) => T): T {
   if (!held) return f(s);
@@ -91,6 +91,13 @@ function once<T>(m: Map<Station, T>, s: Station, f: (s: Station) => T): T {
   if (!v) m.set(s, (v = f(s)));
   return v;
 }
+
+/* 캡슐과 고리의 배율. 굵기 13인 선에서 1이고, 아주 얇은 선에서도 알아볼 만큼은 남긴다 */
+const hubScale = (w: number) => Math.max(0.4, w / 13);
+/* 칸 사이를 가장 넓게 벌릴 때. 나란한 노선이 이보다 붙어 있으면 그 간격을 따른다 */
+const farthest = (z: number, w: number) => Math.max(20 * z, w + GAP);
+const dotRadius = (step: number, z: number) =>
+  step >= 20 * z ? 9 * z : Math.min(9 * z, step / 2 - 1.5 * Math.min(1, z));
 
 /* 점 하나로 된 환승 캡슐 */
 const isHub = (s: Station) => s.mk == "cap" && s.pts.length == 1;
@@ -453,13 +460,15 @@ function seat(s: Station, lay: Layout, run: Runs): Seats | null {
       return c ? dot(sub(c, base), axis) : 0;
     },
     at = new Map<Seat, number>();
+  const wide = Math.max(...L.map((x) => x.l.w)),
+    z = hubScale(wide);
   let order: Seat[],
-    step = 20;
+    step = 20 * z;
   if (road) {
     const mid = lines.filter((x) => x.main).sort((a, b) => where(a) - where(b)),
       rest = lines.filter((x) => !x.main).sort((a, b) => a.from - b.from);
     for (const x of mid) at.set(x, where(x));
-    mid.forEach((x, i) => i && (step = Math.min(step, at.get(x)! - at.get(mid[i - 1])!)));
+    step = Math.min(farthest(z, wide), ...mid.slice(1).map((x, i) => at.get(x)! - at.get(mid[i])!));
     if (step < 2) return null;
     order = [...rest.filter((x) => x.from < -0.2), ...mid, ...rest.filter((x) => x.from >= -0.2)];
   } else {
@@ -523,7 +532,7 @@ function seat(s: Station, lay: Layout, run: Runs): Seats | null {
     const u = x.slant.length ? null : x.segs[0].u,
       k = u && dot(u, axis);
     const c = u && k ? along(base, u, t / k) : p;
-    return { l: x.l, p: [round1(c[0]), round1(c[1])], r: step < 20 ? step / 2 - 1.5 : 9 };
+    return { l: x.l, p: [round1(c[0]), round1(c[1])], r: dotRadius(step, z) };
   });
   return { free: !road, list };
 }
@@ -688,21 +697,24 @@ export interface Dot {
 export const capDots = (s: Station) => once(dots, s, findDots);
 
 function findDots(s: Station): Dot[] {
-  const on = s.pts.map((p) => spotsAt(p, s.skip));
+  const on = s.pts.map((p) => spotsAt(p, s.skip)),
+    W = on.flat().map((x) => x.l.w),
+    wide = W.length ? Math.max(...W) : 13,
+    z = hubScale(wide);
   return s.pts.flatMap((v, i): Dot[] => {
     const p: Vec = [v[0], v[1]],
       /* 옆 점이 이미 보여 주는 노선은 뺀다 */
       rest = on[i].filter((x) => !on.some((o, j) => j != i && o.length == 1 && o[0].l == x.l)),
       S = rest.length ? rest : on[i],
-      one = (x: Spot, at = x.p, r = 9): Dot => ({ p: at, c: [x.l.color], r, i });
+      one = (x: Spot, at = x.p, r = 9 * z): Dot => ({ p: at, c: [x.l.color], r, i });
     const seats = s.pts.length == 1 && layout().cells.get(s);
     if (seats) return seats.list.map(({ l, p, r }) => ({ p, c: [l.color], r, i }));
-    if (S.length < 2) return S.length ? [one(S[0])] : [{ p, c: [], r: 9, i }];
+    if (S.length < 2) return S.length ? [one(S[0])] : [{ p, c: [], r: 9 * z, i }];
     const main = sideBySide(S);
     if (main) {
       const { on, n } = main,
-        d = Math.min(...on.slice(1).map((x, k) => gap(x.p, on[k].p)), 20),
-        r = Math.min(9, d / 2 - 1.5),
+        d = Math.min(...on.slice(1).map((x, k) => gap(x.p, on[k].p)), farthest(z, wide)),
+        r = dotRadius(d, z),
         head: Dot[] = [],
         tail: Dot[] = [];
       /* 가로질러 오는 노선은 오는 쪽 끝에 붙인다 */
@@ -724,22 +736,37 @@ function findDots(s: Station): Dot[] {
       }));
     }
     const c = meeting(S, p);
-    if (s.pts.length > 1) return [{ p: c, c: S.map((x) => x.l.color), r: 9, i }];
-    return S.map((x, k) => one(x, [c[0] + (k - (S.length - 1) / 2) * 20, c[1]]));
+    if (s.pts.length > 1) return [{ p: c, c: S.map((x) => x.l.color), r: 9 * z, i }];
+    return S.map((x, k) => one(x, [c[0] + (k - (S.length - 1) / 2) * 20 * z, c[1]]));
+  });
+}
+
+interface Mark {
+  p: Vec;
+  /** 그 점이 놓인 노선. 여럿이 만나면 가장 굵은 것, 빈 곳이면 없음 */
+  l?: Line;
+}
+
+/** 작은 점이나 고리를 이루는 점들과, 저마다 놓인 노선. */
+export const marksOf = (s: Station) => once(marks, s, findMarks);
+
+function findMarks(s: Station): Mark[] {
+  return s.pts.flatMap((v): Mark[] => {
+    const S = spotsAt(v, s.skip),
+      l = S.map((x) => x.l).sort((a, b) => b.w - a.w)[0];
+    return (
+      sideBySide(S)?.on.map((x) => ({ p: x.p, l: x.l })) ?? [
+        { p: layout().shown.size ? meeting(S, [v[0], v[1]]) : [v[0], v[1]], l },
+      ]
+    );
   });
 }
 
 /** 역 표시를 이루는 점들. */
-export const markerPts = (s: Station) => once(marks, s, findPts);
+export const markerPts = (s: Station): Vec[] => (s.mk == "cap" ? capDots(s) : marksOf(s)).map((m) => m.p);
 
-function findPts(s: Station): Vec[] {
-  if (s.mk != "cap" && !layout().shown.size) return s.pts.map((p) => [p[0], p[1]]);
-  if (s.mk == "cap") return capDots(s).map((d) => d.p);
-  return s.pts.flatMap((v) => {
-    const S = spotsAt(v, s.skip);
-    return sideBySide(S)?.on.map((x) => x.p) ?? [meeting(S, [v[0], v[1]])];
-  });
-}
+/** 작은 점의 배율. 굵기 13인 선에서 1이고, 선이 얇으면 점도 작아진다. */
+export const dotScale = (l?: Line) => (l ? l.w / 13 : 1);
 
 /** 화살표가 보이는 자리와 방향. 노선 위가 아니면 null. */
 export function arrowSpot(a: Arrow): { x: number; y: number; ang: number; l: Line } | null {
@@ -862,3 +889,9 @@ export function follow(a: Point, p: Vec, tol: number, own?: string): { via: Poin
   }
   return null;
 }
+
+/** 역 표시 전체의 배율. 놓인 노선 가운데 가장 굵은 것을 따른다. */
+export const scaleOf = (s: Station) => {
+  const W = marksOf(s).flatMap((m) => m.l?.w ?? []);
+  return W.length ? hubScale(Math.max(...W)) : 1;
+};

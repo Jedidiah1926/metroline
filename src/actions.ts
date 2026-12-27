@@ -1,7 +1,7 @@
 import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
-import { linesOf, swapCells, swapLines } from "./bundle";
+import { linesOf, scaleOf, swapCells, swapLines } from "./bundle";
 import { ICONS, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { closePop, openPop } from "./popup";
@@ -85,7 +85,7 @@ const ACTIONS: Record<string, () => void> = {
     if (!s) return;
     commit();
     const p = s.pts[s.pts.length - 1];
-    s.pts.push([p[0] + 20, p[1]]);
+    s.pts.push([p[0] + 20 * scaleOf(s), p[1]]);
     refresh();
     scheduleSave();
   },
