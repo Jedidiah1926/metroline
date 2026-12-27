@@ -83,7 +83,7 @@ let cache: Layout | null = null,
   held = 0;
 /* 한 번 그리는 동안만 기억하는 역 표시 */
 const dots = new Map<Station, Dot[]>(),
-  marks = new Map<Station, Vec[]>();
+  marks = new Map<Station, Mark[]>();
 
 function once<T>(m: Map<Station, T>, s: Station, f: (s: Station) => T): T {
   if (!held) return f(s);
@@ -729,17 +729,32 @@ function findDots(s: Station): Dot[] {
   });
 }
 
-/** 역 표시를 이루는 점들. */
-export const markerPts = (s: Station) => once(marks, s, findPts);
+interface Mark {
+  p: Vec;
+  /** 그 점이 놓인 노선. 여럿이 만나면 가장 굵은 것, 빈 곳이면 없음 */
+  l?: Line;
+}
 
-function findPts(s: Station): Vec[] {
-  if (s.mk != "cap" && !layout().shown.size) return s.pts.map((p) => [p[0], p[1]]);
-  if (s.mk == "cap") return capDots(s).map((d) => d.p);
-  return s.pts.flatMap((v) => {
-    const S = spotsAt(v, s.skip);
-    return sideBySide(S)?.on.map((x) => x.p) ?? [meeting(S, [v[0], v[1]])];
+/** 작은 점이나 고리를 이루는 점들과, 저마다 놓인 노선. */
+export const marksOf = (s: Station) => once(marks, s, findMarks);
+
+function findMarks(s: Station): Mark[] {
+  return s.pts.flatMap((v): Mark[] => {
+    const S = spotsAt(v, s.skip),
+      l = S.map((x) => x.l).sort((a, b) => b.w - a.w)[0];
+    return (
+      sideBySide(S)?.on.map((x) => ({ p: x.p, l: x.l })) ?? [
+        { p: layout().shown.size ? meeting(S, [v[0], v[1]]) : [v[0], v[1]], l },
+      ]
+    );
   });
 }
+
+/** 역 표시를 이루는 점들. */
+export const markerPts = (s: Station): Vec[] => (s.mk == "cap" ? capDots(s) : marksOf(s)).map((m) => m.p);
+
+/** 작은 점의 배율. 굵기 13인 선에서 1이고, 선이 얇으면 점도 작아진다. */
+export const dotScale = (l?: Line) => (l ? l.w / 13 : 1);
 
 /** 화살표가 보이는 자리와 방향. 노선 위가 아니면 null. */
 export function arrowSpot(a: Arrow): { x: number; y: number; ang: number; l: Line } | null {

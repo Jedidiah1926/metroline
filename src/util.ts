@@ -29,6 +29,7 @@ export const hexOr = (v: unknown, d: string) => (/^#[0-9a-f]{6}$/i.test(String(v
 export const wrapAngle = (a: number) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
 
 export const round1 = (v: number) => Math.round(v * 10) / 10;
+export const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export const roundVec = (v: Vec): Vec => [round1(v[0]), round1(v[1])];
 

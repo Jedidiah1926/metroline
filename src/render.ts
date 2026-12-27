@@ -1,11 +1,11 @@
-import type { Box, ItemKind, Layer, MapPath, Point, Station, TextRun, Vec } from "./types";
+import type { Box, ItemKind, Layer, MapPath, Station, TextRun, Vec } from "./types";
 import { $ } from "./dom";
-import { arrowSpot, capDots, markerPts, shownPath, steady } from "./bundle";
-import { hostsOf, pathData, segsOf } from "./geometry";
+import { arrowSpot, capDots, dotScale, markerPts, marksOf, shownPath, steady } from "./bundle";
+import { pathData, segsOf } from "./geometry";
 import { iconSvg, lineSvg } from "./icons";
 import { app, getItem, lineOf, locked, visible } from "./state";
 import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
-import { FONT, esc, round1 } from "./util";
+import { FONT, esc, round1, round2 } from "./util";
 
 export const textSvg = (T: TextRun[]) =>
   T.map(
@@ -51,12 +51,18 @@ const markerPath = (s: Station) => {
   return P.length > 1 ? pathData(P) : `M${P[0][0]} ${P[0][1]}h.01`;
 };
 
-/* 실선 위의 작은 점은 흰 점만, 점선·철도 무늬나 빈 곳에서는 테두리를 둘러 보이게 한다 */
-function dotEdge(p: Point) {
-  const L = hostsOf(p, app.map, 4).map((h) => lineOf(h.q.line));
-  if (L.length && L.every((l) => !l?.sty || l.sty == "solid")) return "";
-  return ` stroke="${L[0]?.color || "#000"}" stroke-width="2.5"`;
-}
+/* 작은 점은 선 굵기에 맞춘다. 실선 위에서는 흰 점만, 점선·철도 무늬나 빈 곳에서는 테두리를 둘러 보이게 한다 */
+const smallDots = (s: Station) =>
+  marksOf(s)
+    .map(({ p, l }) => {
+      const z = dotScale(l),
+        edge =
+          l && (!l.sty || l.sty == "solid")
+            ? ""
+            : ` stroke="${l?.color || "#000"}" stroke-width="${round2(2.5 * z)}"`;
+      return `<circle cx="${p[0]}" cy="${p[1]}" r="${round2(5.2 * z)}" fill="#fff"${edge}/>`;
+    })
+    .join("");
 
 export function mapSvg() {
   let o = `<rect width="${app.map.w}" height="${app.map.h}" fill="${app.map.bg}"/>`;
@@ -104,10 +110,8 @@ export function mapSvg() {
             .join("");
       } else {
         const P = markerPts(s),
-          q = `fill="none" stroke-linecap="round" d="${markerPath(s)}"`,
-          edge = dotEdge(s.pts[0]);
-        if (s.mk == "dot")
-          o += P.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="5.2" fill="#fff"${edge}/>`).join("");
+          q = `fill="none" stroke-linecap="round" d="${markerPath(s)}"`;
+        if (s.mk == "dot") o += smallDots(s);
         else if (P.length > 1)
           o += `<path ${q} stroke="#000" stroke-width="26.5"/><path ${q} stroke="#fff" stroke-width="17.5"/>`;
         else
@@ -164,7 +168,7 @@ export function drawHits(L: ReturnType<typeof legend>) {
     }
   if (ok("st"))
     for (const s of app.map.stations)
-      o += `<path data-t="st" data-id="${esc(s.id)}" d="${markerPath(s)}" fill="none" stroke="transparent" stroke-linecap="round" stroke-width="${Math.max(s.mk == "dot" ? 20 : 35, 22 / app.view.k)}" pointer-events="stroke"/>`;
+      o += `<path data-t="st" data-id="${esc(s.id)}" d="${markerPath(s)}" fill="none" stroke="transparent" stroke-linecap="round" stroke-width="${Math.max(s.mk == "dot" ? 20 * Math.max(1, ...marksOf(s).map((m) => dotScale(m.l))) : 35, 22 / app.view.k)}" pointer-events="stroke"/>`;
   if (L && ok("leg"))
     R("leg", "leg", { x: app.map.legend.x, y: app.map.legend.y, w: app.map.legend.w, h: L.h });
   $("#hits").innerHTML = o;
