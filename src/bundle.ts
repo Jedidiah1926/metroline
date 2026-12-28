@@ -405,6 +405,19 @@ interface Wedge {
   on: Set<string>;
   ord: string[];
 }
+/* 사람이 정한 순서에 나란한 노선들(mid, 길에 놓인 차례)을 맞춘다.
+   순서를 정한 뒤에 생긴 노선은 함께 달리는 노선 바로 옆에 앉혀, 다른 노선이 그 틈에 끼지 않게 한다 */
+function seated(ord: string[], mid: string[]): string[] {
+  const known = mid.filter((l) => ord.includes(l)),
+    out = ord.map((l) => (mid.includes(l) ? known.shift()! : l));
+  mid.forEach((l, i) => {
+    if (out.includes(l)) return;
+    const first = out.findIndex((o) => mid.includes(o));
+    out.splice(i ? out.indexOf(mid[i - 1]) + 1 : first < 0 ? out.length : first, 0, l);
+  });
+  return out;
+}
+
 function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: Wedge[]): Corridor {
   const long = S.reduce((a, b) => (b.len > a.len ? b : a)),
     v = visual(long.u),
@@ -449,13 +462,14 @@ function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: We
   const pos: number[] = [],
     extra: number[] = [];
   for (const { on, ord } of wedges) {
-    const at = [...slot]
-      .filter(([l]) => on.has(l))
-      .map(([, i]) => i)
-      .sort((a, b) => a - b);
+    const mid = [...slot].filter(([l]) => on.has(l)).sort((a, b) => a[1] - b[1]),
+      at = mid.map(([, i]) => i);
     let k = 0,
       e = 0;
-    for (const l of ord)
+    for (const l of seated(
+      ord,
+      mid.map(([l]) => l),
+    ))
       if (on.has(l)) {
         if (k && e) extra[at[k]] = Math.max(extra[at[k]] || 0, e);
         k++;
@@ -575,10 +589,18 @@ function seat(s: Station, lay: Layout, run: Runs): Seats | null {
     const mid = lines.filter((x) => x.main).sort((a, b) => where(a) - where(b)),
       rest = lines.filter((x) => !x.main).sort((a, b) => a.from - b.from);
     for (const x of mid) at.set(x, where(x));
-    order = chosen([...rest.filter((x) => x.from < -0.2), ...mid, ...rest.filter((x) => x.from >= -0.2)]);
     /* 나란한 노선끼리의 순서는 통로를 따르고, 사이에 낀 칸은 고르게 놓는다 */
-    let k = 0;
-    order = order.map((x) => (x.main ? mid[k++] : x));
+    const own = s.ord?.filter((id) => lines.some((x) => x.l.id == id)) ?? [],
+      ids = seated(
+        own,
+        mid.map((x) => x.l.id),
+      ),
+      late = rest.filter((x) => !own.includes(x.l.id));
+    order = [
+      ...late.filter((x) => x.from < -0.2),
+      ...ids.map((id) => lines.find((x) => x.l.id == id)!),
+      ...late.filter((x) => x.from >= -0.2),
+    ];
     const fix = order.flatMap((x, i) => (x.main ? [i] : []));
     fix.slice(1).forEach((j, n) => {
       const i = fix[n],
