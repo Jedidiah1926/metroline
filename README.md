@@ -29,4 +29,5 @@ npm run check   # 타입과 코드 모양을 검사합니다
 | `panel.ts`, `actions.ts`, `popup.ts`, `mapmenu.ts` | 오른쪽 패널과 메뉴 |
 | `load.ts`, `storage.ts`, `exporting.ts` | 불러오기, 저장, 내보내기 |
 | `shape.ts` | 동그라미로 만들기, 구간 나누기, 노선 번호 달기 |
-| `samples.ts`, `seoul.ts` | 예시 지도 |
+| `samples.ts`, `pohang.json` | 내장된 예시 지도 |
+| `metro.ts` | 환승 노선으로 고를 수 있는 수도권 노선 |

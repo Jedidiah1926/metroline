@@ -3,7 +3,7 @@ import { $, svg } from "./dom";
 import { parseMap } from "./load";
 import { refresh } from "./panel";
 import { draw } from "./render";
-import { viceCity } from "./samples";
+import { pohang } from "./samples";
 import { app, snapshot } from "./state";
 import { toast } from "./toast";
 import { uid } from "./util";
@@ -174,7 +174,7 @@ export function start() {
     const c = storeGet("cur");
     if (c && maps[c] && !maps[c].deleted) openMap(c);
     if (!app.map) {
-      app.map = viceCity();
+      app.map = pohang();
       app.mapId = uid();
       resetEditor();
     }
