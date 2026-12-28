@@ -126,7 +126,11 @@ export function signText(l: Line, x: number, y: number, z: number): TextRun[] {
 
 export const wipWidth = (w: number) => Math.max(2, w * 0.3);
 
-/** 아직 짓고 있는 구간: 노선 색의 가는 점선. */
+/** 건설 중인 구간의 색. 따로 정하지 않으면 다니는 노선과 헷갈리지 않게 회색 */
+export const wipColor = (c: string) => (app.map.wipc ? c : WIP_GRAY);
+const WIP_GRAY = "#8E959C";
+
+/** 아직 짓고 있는 구간: 가는 점선. */
 export const wipSvg = (d: string, c: string, w: number) => {
   const t = round2(wipWidth(w));
   return `<path d="${d}" fill="none" stroke-linejoin="round" stroke="${c}" stroke-width="${t}" stroke-dasharray="${round2(t * 2.4)} ${round2(t * 1.7)}"/>`;
@@ -215,7 +219,7 @@ export function iconSvg(k: string, x: number, y: number, z: number, c?: string):
     }
     return `<image x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" preserveAspectRatio="none" xlink:href="${L.src}"/>`;
   }
-  if (k == "wip") return wipSvg(`M${f(x - z / 2)} ${f(y)}h${f(z)}`, "#6B747D", z / 3);
+  if (k == "wip") return wipSvg(`M${f(x - z / 2)} ${f(y)}h${f(z)}`, WIP_GRAY, z / 3);
   if (k == "walk") {
     const round = (app.map.links.find(dotted)?.k ?? "dot") == "dot";
     return (

@@ -11,6 +11,7 @@ import {
   signKind,
   signText,
   usedIcons,
+  wipColor,
   wipSvg,
 } from "./icons";
 import { stopSvg } from "./express";
@@ -136,7 +137,7 @@ export function legend(): LegendView | null {
       },
       m = y + (g.row ? dy / 2 : 36) * s,
       line = (d: string, l: LineLook & Pick<Line, "wip">, w: number) =>
-        l.wip ? wipSvg(d, l.color, w) : lineSvg(d, l, w).replaceAll(' stroke-linecap="round"', "");
+        l.wip ? wipSvg(d, wipColor(l.color), w) : lineSvg(d, l, w).replaceAll(' stroke-linecap="round"', "");
     const l = e.l;
     if (l && g.row) {
       const x = x0 + 40 * s;

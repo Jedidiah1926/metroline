@@ -1,7 +1,7 @@
 import type { Line, MapPath, Vec } from "./types";
 import { shownPath } from "./bundle";
 import { corner, hostsOf, pathData, segsOf } from "./geometry";
-import { inlay, inlayWidth, lineSvg, underWork, wipSvg } from "./icons";
+import { inlay, inlayWidth, lineSvg, underWork, wipColor, wipSvg } from "./icons";
 import { round1, round2 } from "./util";
 
 /*
@@ -103,7 +103,7 @@ export function lineSvgs(l: Line, paths: MapPath[]): string {
   return (
     later
       .map(shownPath)
-      .map((q) => wipSvg(pathData(q.pts, q.closed), l.color, l.w))
+      .map((q) => wipSvg(pathData(q.pts, q.closed), wipColor(l.color), l.w))
       .join("") + bodies(l, later.length ? paths.filter((q) => !underWork(q)) : paths)
   );
 }

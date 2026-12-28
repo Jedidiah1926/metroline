@@ -215,6 +215,7 @@ export function parseMap(raw: unknown): MetroMap {
     h: Math.min(8000, Math.max(200, numOr(o.h, 1200))),
     bg: hexOr(o.bg, "#FFFFFF"),
     ...(o.halo ? { halo: true } : {}),
+    ...(o.wipc ? { wipc: true } : {}),
   };
   M.logos = (Array.isArray(o.logos) ? o.logos : [])
     .filter(
