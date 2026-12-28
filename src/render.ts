@@ -36,7 +36,7 @@ import { haloSvg } from "./thru";
 import { slashSvg, slashesOf } from "./transfer";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
-import { iconSvg, signLine, signText } from "./icons";
+import { iconSvg, signLine, signText, wipColor } from "./icons";
 import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
 import {
@@ -86,7 +86,7 @@ const smallDots = (s: Station) =>
         /* 노선 색 고리. 가는 선 위에서도 선보다 조금 크게 */
         const R = wip ? Math.max(3.4, l.w * 0.42) : Math.max(l.w * 0.68, l.w * 0.5 + 2.4),
           b = Math.max(1.4, l.w * (wip ? 0.14 : 0.19));
-        return `<circle cx="${p[0]}" cy="${p[1]}" r="${round2(R - b / 2)}" fill="#fff" stroke="${l.color}" stroke-width="${round2(b)}"/>`;
+        return `<circle cx="${p[0]}" cy="${p[1]}" r="${round2(R - b / 2)}" fill="#fff" stroke="${wip ? wipColor(l.color) : l.color}" stroke-width="${round2(b)}"/>`;
       }
       const z = dotScale(l),
         edge =

@@ -24,6 +24,7 @@ import {
   isBuiltin,
   signLine,
   signOf,
+  underWork,
 } from "./icons";
 import { LINK_STYLES, jointOf, linksAt } from "./links";
 import { expressAt, expressOn, stopsAlong, trackOf } from "./express";
@@ -124,7 +125,7 @@ function propsHtml() {
   }
   const s = app.sel[0];
   if (!s || !getItem(s))
-    return `<h2>지도</h2>${field("name", "지도 이름", app.map.name)}<div class="g">${field("w", "너비", app.map.w, "number", 'min="200" max="8000"')}${field("h", "높이", app.map.h, "number", 'min="200" max="8000"')}</div>${field("bg", "바탕색", app.map.bg, "color")}${checkField("halo", "역 이름 둘레에 바탕색 테두리", app.map.halo)}<p class="n">이름이 노선 위에 걸쳐도 잘 읽혀요.</p>
+    return `<h2>지도</h2>${field("name", "지도 이름", app.map.name)}<div class="g">${field("w", "너비", app.map.w, "number", 'min="200" max="8000"')}${field("h", "높이", app.map.h, "number", 'min="200" max="8000"')}</div>${field("bg", "바탕색", app.map.bg, "color")}${checkField("halo", "역 이름 둘레에 바탕색 테두리", app.map.halo)}<p class="n">이름이 노선 위에 걸쳐도 잘 읽혀요.</p>${app.map.paths.some((p) => p.k == "line" && underWork(p)) ? wipField() : ""}
  <h3>그리기</h3>${checkField("o-octo", "45° 각도에 맞추기", options.octo)}${checkField("o-grid", "10px 격자에 맞추기", options.grid)}${checkField("o-glue", "맞닿은 꼭짓점 함께 옮기기", options.glue)}
  <h3>내 로고</h3><p class="n">고속열차나 회사 로고를 올려 아이콘처럼 쓸 수 있어요. 배경이 투명한 PNG나 SVG가 가장 깔끔해요.</p>${app.map.logos.map((l) => `<div class="row"><button class="m" data-uselogo="${l.id}" title="지도에 놓기">${iconLabel(l.id)}</button><button class="b d" data-rmlogo="${l.id}" aria-label="${esc(l.name)} 로고 삭제">삭제</button></div>`).join("")}<div class="bs">${button("logo", "로고 이미지 올리기")}</div>
  <h3>밑그림</h3><p class="n">사진이나 스케치를 깔고 따라 그릴 수 있어요. 저장하거나 내보낼 때는 빠져요.</p>${app.underlay ? rangeField("o-under", "진하기", app.underlay.o, 0.05, 1, 0.05) : ""}<div class="bs">${button("img", app.underlay ? "이미지 바꾸기" : "이미지 깔기")}${app.underlay ? button("noimg", "빼기") : ""}</div>
@@ -179,7 +180,7 @@ function propsHtml() {
       .map((x) => `<option value="${esc(x.id)}">${esc(x.ko)}</option>`)
       .join(
         "",
-      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}${l.wip ? "" : checkField("wip", "건설 중인 구간", o.wip)}${pathTools(o)}${thruHtml([o])}${expressList([o])}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
+      )}<option value="+">+ 새 노선</option></select></label>${checkField("closed", "순환선으로 닫기", o.closed)}${l.wip ? "" : checkField("wip", "건설 중인 구간", o.wip)}${underWork(o) ? wipField() : ""}${pathTools(o)}${thruHtml([o])}${expressList([o])}<div class="bs">${button("flip", "방향 뒤집기")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "구간 삭제", "d")}</div><div class="bs">${button("goline", "노선 전체 설정")}</div>`;
   }
   return `<h2>${{ area: "땅과 물", river: "강", border: "경계선" }[o.k]}</h2>${vertexFields(o)}${field("name", "이름(목록용)", o.name)}${field("color", "색", o.color, "color")}${o.k == "area" ? `<div class="bs">${button("land", "땅 색")}${button("water", "물 색")}</div>${rangeField("bw", "테두리 굵기", o.bw ?? 0, 0, 12, 0.5)}${o.bw ? field("bd", "테두리 색", o.bd ?? shoreOf(o.color), "color") : ""}` : rangeField("w", "굵기", o.w ?? 13, 1, o.k == "river" ? 80 : 12, 0.5)}${o.k != "border" ? `<div class="bs">${button("front", "앞으로")}${button("back", "뒤로")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", app.vertex != null ? "꼭짓점 삭제" : "삭제", "d")}</div>`;
 }
@@ -339,8 +340,11 @@ const noteFields = (k: string) => {
 };
 
 function lineHtml(l: Line) {
-  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES, 3)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 속 점선은 선 안에 연한 토막이, 속 연하게는 진한 테두리 안에 연한 색이 들어가요. 범례에도 같은 모양으로 나와요.</p>${l.sty == "inlay" ? `${rangeField("iw", "속 점선 굵기(%)", l.iw ?? 62, 10, 90)}${rangeField("io", "속 점선 진하기(%)", l.io ?? 50, 10, 100)}<div class="bs">${button("inthin", "가늘고 또렷하게")}${button("insoft", "굵고 연하게")}</div>` : ""}${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}${segmented("sf", l.sf || "disc", SIGN_FORMS, 2)}${l.sf == "ring" || l.sf == "box" ? checkField("sc", "글자도 노선 색으로", l.sc) : ""}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${thruHtml(pathsOf(l))}${expressList(pathsOf(l))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES, 3)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 속 점선은 선 안에 연한 토막이, 속 연하게는 진한 테두리 안에 연한 색이 들어가요. 범례에도 같은 모양으로 나와요.</p>${l.sty == "inlay" ? `${rangeField("iw", "속 점선 굵기(%)", l.iw ?? 62, 10, 90)}${rangeField("io", "속 점선 진하기(%)", l.io ?? 50, 10, 100)}<div class="bs">${button("inthin", "가늘고 또렷하게")}${button("insoft", "굵고 연하게")}</div>` : ""}${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${l.wip ? wipField() : ""}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}${segmented("sf", l.sf || "disc", SIGN_FORMS, 2)}${l.sf == "ring" || l.sf == "box" ? checkField("sc", "글자도 노선 색으로", l.sc) : ""}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${thruHtml(pathsOf(l))}${expressList(pathsOf(l))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
 }
+
+/* 건설 중인 구간의 색. 지도 전체에 함께 적용된다 */
+const wipField = () => checkField("wipc", "건설 중을 노선 색으로 (지도 전체)", app.map.wipc);
 
 const lineChip = (l: Line) => `<i class="chip" style="background:${chipStyle(l)}"></i>${esc(l.ko)}`;
 
@@ -532,6 +536,15 @@ $("#body").addEventListener("input", (e) => {
     beginEdit();
     tintThru(k.slice(4), String(v));
     i.dataset.f = "thc-" + v;
+    draw();
+    scheduleSave();
+    return;
+  }
+  if (k == "wipc") {
+    /* 어디서 바꾸든 지도 전체의 설정이다 */
+    beginEdit();
+    if (v) app.map.wipc = true;
+    else delete app.map.wipc;
     draw();
     scheduleSave();
     return;

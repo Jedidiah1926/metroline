@@ -241,6 +241,8 @@ export interface MetroMap {
   bg: string;
   /** 역 이름 둘레에 바탕색 테두리를 둘러 선 위에서도 읽히게 할지 */
   halo?: boolean;
+  /** 건설 중인 구간을 회색 대신 노선 색으로 그릴지 */
+  wipc?: boolean;
   lines: Line[];
   paths: MapPath[];
   stations: Station[];
