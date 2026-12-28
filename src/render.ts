@@ -16,6 +16,7 @@ import {
 } from "./bundle";
 import { expressSvg, stopSize, trackData, trackOf } from "./express";
 import { linesAt } from "./stations";
+import { BAR, jointData, jointOf, linkOver, linkUnder } from "./links";
 import { slashSvg, slashesOf } from "./transfer";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
@@ -127,12 +128,45 @@ function mapPieces(): string[] {
       o += `<path d="M${-4.5 * z} ${-4.6 * z}L${5.5 * z} 0L${-4.5 * z} ${4.6 * z}Z" ${c} transform="translate(${round1(h?.x ?? a.x)} ${round1(h?.y ?? a.y)}) rotate(${round1(g)})"/>`;
     }
   all.push(o);
-  if (on("st")) all.push(...pieces(app.map.stations, 12, stationSvg));
+  if (on("st"))
+    all.push(
+      app.map.links.map(linkUnder).join(""),
+      ...pieces(app.map.stations, 12, stationSvg),
+      app.map.links.map(linkOver).join(""),
+    );
   if (on("ico")) all.push(...pieces(app.map.icons, 12, (i) => iconSvg(i.kind, i.x, i.y, i.size, i.color)));
   return all;
 }
 
 export const mapSvg = () => mapPieces().join("");
+
+/* 이음 고리: 점마다 색 점이 든 고리를 그리고, 점이 여럿이면 가는 대롱으로 잇는다 */
+function barSvg(s: Station, z: number) {
+  const D = capDots(s),
+    G = s.pts.map((_, i) => D.filter((d) => d.i == i)).filter((g) => g.length),
+    path = (P: Vec[], c: string, w: number) =>
+      `<path d="${P.length > 1 ? pathData(P) : `M${P[0][0]} ${P[0][1]}h.01`}" fill="none" stroke="${c}" stroke-width="${round2(w * z)}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    far = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    bars = G.slice(1).map((g, i) => {
+      const L = G[i].flatMap((a) => g.map((b): Vec[] => [a.p, b.p]));
+      return L.reduce((a, b) => (far(b[0], b[1]) < far(a[0], a[1]) ? b : a));
+    }),
+    layer = (c: string, r: number, w: number) =>
+      G.map((g) =>
+        path(
+          g.map((d) => d.p),
+          c,
+          r * 2,
+        ),
+      ).join("") + bars.map((b) => path(b, c, w)).join("");
+  return (
+    layer("#000", BAR.out, BAR.w) +
+    layer("#fff", BAR.in, BAR.w - 2 * BAR.edge) +
+    G.flatMap((g) =>
+      g.map((d) => dotSvg(d.p, d.c, round2(g.length > 1 ? Math.min(d.r * 0.8, BAR.dot * z) : BAR.dot * z))),
+    ).join("")
+  );
+}
 
 function stationSvg(s: Station): string {
   let o = "";
@@ -144,7 +178,8 @@ function stationSvg(s: Station): string {
       capDots(s)
         .map((d) => dotSvg(d.p, d.c, round2(d.r)))
         .join("");
-  } else {
+  } else if (s.mk == "bar") o += barSvg(s, z);
+  else {
     const P = markerPts(s),
       q = `fill="none" stroke-linecap="round" d="${markerPath(s)}"`;
     if (s.mk == "dot") o += smallDots(s);
@@ -227,6 +262,12 @@ export function drawHits(L: ReturnType<typeof legend>) {
     if (b)
       o += `<rect data-t="${t}" data-id="${esc(id)}"${x || ""} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>`;
   };
+  if (ok("st"))
+    for (const l of app.map.links) {
+      const j = jointOf(l);
+      if (j)
+        o += `<path data-t="lk" data-id="${esc(l.id)}" d="${jointData(j)}" stroke="transparent" stroke-width="${Math.max(j.w, 14 / app.view.k)}" pointer-events="stroke"/>`;
+    }
   if (ok("lab")) for (const l of app.map.labels) R("lab", l.id, boxOf(labelText(l)), turn(l));
   if (ok("st"))
     for (const s of app.map.stations) {
@@ -351,6 +392,12 @@ export function drawOverlay() {
         o += `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="${4 * z}" fill="#0b5cff14" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>`;
       else if (L && app.sel.length == 1 && !locked.leg && app.drag?.t != "item") o += gripsSvg(L, z);
     }
+    if (s.t == "lk") {
+      const l = getItem(s),
+        j = l && jointOf(l);
+      if (j)
+        o += `<path d="${jointData(j)}" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>${[j.p, j.q].map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="${5 * z}" fill="${C}" pointer-events="none"/>`).join("")}`;
+    }
     if (s.t == "ex") {
       const e = getItem(s),
         t = e && trackOf(e);
@@ -393,7 +440,13 @@ export function drawOverlay() {
             (o += `<circle data-dot="${i}" cx="${x}" cy="${y}" r="${Math.max(9 * scaleOf(v), 8 * z)}" fill="transparent" stroke="${C}" stroke-width="${2 * z}" style="cursor:move"/>`),
         );
     }
-    if (s.t == "st" && app.sel.length == 1 && !app.gather && (!app.drag?.moved || app.drag.t == "order"))
+    if (
+      s.t == "st" &&
+      app.sel.length == 1 &&
+      !app.gather &&
+      !app.linking &&
+      (!app.drag?.moved || app.drag.t == "order")
+    )
       o += chipsSvg(getItem(s)!, z);
     if (s.t == "path") {
       const w = getItem(s);

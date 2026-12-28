@@ -3,6 +3,7 @@ import type {
   IconNote,
   LegendMark,
   LineStyle,
+  LinkStyle,
   MapPath,
   Marker,
   MetroMap,
@@ -290,7 +291,7 @@ export function parseMap(raw: unknown): MetroMap {
     .map((x: Raw) => ({
       id: s(x.id) || uid(),
       pts: x.pts.map(pt),
-      mk: oneOf<Marker>(x.mk, ["dot", "ring", "cap"], "dot"),
+      mk: oneOf<Marker>(x.mk, ["dot", "ring", "cap", "bar"], "dot"),
       ko: s(x.ko),
       en: s(x.en),
       koSub: s(x.koSub),
@@ -365,6 +366,21 @@ export function parseMap(raw: unknown): MetroMap {
       ...(st(e.b) ? { b: st(e.b) } : {}),
       stops: [...new Set<string>((Array.isArray(e.stops) ? e.stops : []).filter(st))],
     }));
+  const joined = new Set<string>();
+  M.links = (Array.isArray(o.links) ? o.links : [])
+    .filter((l: Raw) => {
+      if (!st(l?.a) || !st(l?.b) || l.a === l.b) return false;
+      const k = [l.a, l.b].sort().join();
+      return !joined.has(k) && joined.add(k);
+    })
+    .map((l: Raw) => ({
+      id: s(l.id) || uid(),
+      a: l.a,
+      b: l.b,
+      k: oneOf<LinkStyle>(l.k, ["bar", "dot", "dash"], "dot"),
+      color: hexOr(l.color, "#3A3F45"),
+      ...(numOr(l.w, 0) > 0 ? { w: Math.min(60, Math.max(1, numOr(l.w, 5))) } : {}),
+    }));
   const add = (Array.isArray(g.add) ? g.add : [])
     .filter((x: Raw) => /^x-\w+$/.test(x?.id))
     .map((x: Raw) => ({
@@ -377,6 +393,7 @@ export function parseMap(raw: unknown): MetroMap {
   const item = (k: unknown) =>
     kind(k) ||
     k === "wip" ||
+    k === "walk" ||
     add.some((x: LegendMark) => x.id === k) ||
     M.express.some((e) => "e-" + e.id === k) ||
     M.lines.some((l) => "l-" + l.id === k);

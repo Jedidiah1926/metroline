@@ -1,4 +1,4 @@
-import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
+import type { Icon, Label, Layer, Link, LinkStyle, Selection, Station, Tab } from "./types";
 import { alignCorners, unbend } from "./align";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
@@ -8,6 +8,7 @@ import { ICONS, iconNote, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { cutPath, signEnds, toCircle } from "./shape";
 import { addItem, items, moveItem, setNote, tidyLegend } from "./legend";
+import { connect, restyle, startLink } from "./links";
 import { closePop, openPop } from "./popup";
 import { app, commit, getItem, locked, onlySelected, stepHistory, visible } from "./state";
 import { linkSelected, makeTransfer, merge, spots, tidyMoved, tidyName, tidyNames } from "./stations";
@@ -146,7 +147,16 @@ const ACTIONS: Record<string, () => void> = {
     app.gather = true;
     refresh();
   },
+  linkbar: () => startLink("bar"),
+  linkdot: () => startLink("dot"),
+  joinbar: () => connect(app.sel[0]?.id, app.sel[1]?.id, "bar"),
+  joindot: () => connect(app.sel[0]?.id, app.sel[1]?.id, "dot"),
   ungather() {
+    if (app.linking) {
+      app.linking = null;
+      refresh();
+      return;
+    }
     app.gather = false;
     app.sel = app.sel.slice(0, 1);
     refresh();
@@ -275,12 +285,14 @@ document.addEventListener("click", (e) => {
         else o.x += d;
       }
     }
-    if (k == "mk" && v != "cap" && "pts" in item && item.pts.length > 1) item.pts = [item.pts[0]];
+    if (k == "mk" && v != "cap" && v != "bar" && "pts" in item && item.pts.length > 1)
+      item.pts = [item.pts[0]];
     if (k == "kind" && isBuiltin(v)) {
       const o = item as Icon;
       if (!isBuiltin(o.kind) || o.color == ICONS[o.kind][1]) o.color = ICONS[v][1];
     }
-    (item as unknown as Record<string, unknown>)[k] = v;
+    if (k == "k" && "a" in item && "b" in item) restyle(item as Link, v as LinkStyle);
+    else (item as unknown as Record<string, unknown>)[k] = v;
     /* 표시가 커져 이름을 가리면 비켜 놓는다 */
     if (k == "mk" && v != "dot") tidyName(item as Station, true);
     refresh();
@@ -350,6 +362,16 @@ document.addEventListener("click", (e) => {
     app.map.lines.splice(i + d, 0, x);
     refresh();
     scheduleSave();
+    return;
+  }
+  if ((b = q("[data-link]"))) {
+    app.sel = [{ t: "lk", id: b.dataset.link! }];
+    refresh();
+    return;
+  }
+  if ((b = q("[data-st]"))) {
+    app.sel = [{ t: "st", id: b.dataset.st! }];
+    refresh();
     return;
   }
   if ((b = q("[data-ex]"))) {

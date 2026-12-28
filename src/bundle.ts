@@ -123,7 +123,10 @@ function touching(s: Station): Hit[] {
 }
 
 /* 점 하나로 된 환승 캡슐 */
-const isHub = (s: Station) => s.mk == "cap" && s.pts.length == 1;
+/** 노선마다 색 점을 넣는 표시인지. 캡슐과 이음 고리가 그렇다. */
+export const hasDots = (s: Station) => s.mk == "cap" || s.mk == "bar";
+
+const isHub = (s: Station) => hasDots(s) && s.pts.length == 1;
 
 function keyOf(old?: unknown[]): unknown[] | null {
   const k: unknown[] = [];
@@ -850,7 +853,7 @@ function straighten(D: Dot[]): Dot[] {
 }
 
 function findDots(s: Station): Dot[] {
-  const D = s.pts.length > 1 ? straighten(dotsOn(s)) : dotsOn(s);
+  const D = s.pts.length > 1 && s.mk == "cap" ? straighten(dotsOn(s)) : dotsOn(s);
   if (!s.join || !isHub(s) || layout().cells.has(s)) return D;
   /* 칸을 맞출 수 없는 둥근 모서리에서는 옆 노선이 있는 데까지 캡슐을 늘인다 */
   for (const h of touching(s))
@@ -934,7 +937,7 @@ function findMarks(s: Station): Mark[] {
 }
 
 /** 역 표시를 이루는 점들. */
-export const markerPts = (s: Station): Vec[] => (s.mk == "cap" ? capDots(s) : marksOf(s)).map((m) => m.p);
+export const markerPts = (s: Station): Vec[] => (hasDots(s) ? capDots(s) : marksOf(s)).map((m) => m.p);
 
 /** 작은 점의 배율. 굵기 13인 선에서 1이고, 선이 얇으면 점도 작아진다. */
 export const dotScale = (l?: Line) => (l ? l.w / 13 : 1);
@@ -992,7 +995,7 @@ export function ordersAt(s: Station): Order[] {
 
 /** 환승 캡슐에서 순서를 정할 수 있는 노선들. 왼쪽·위부터. */
 export const cellsOf = (s: Station): Line[] =>
-  s.mk != "cap"
+  !hasDots(s)
     ? []
     : (layout()
         .cells.get(s)

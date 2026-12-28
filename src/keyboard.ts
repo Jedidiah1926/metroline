@@ -24,6 +24,11 @@ document.addEventListener("keydown", (e) => {
       focus!.blur();
       return;
     }
+    if (app.linking) {
+      app.linking = null;
+      refresh();
+      return;
+    }
     app.gather = false;
     if (app.draft) {
       app.draft = null;

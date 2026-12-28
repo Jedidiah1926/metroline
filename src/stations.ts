@@ -1,7 +1,8 @@
 import type { Box, Line, MapPath, Point, Station, Vec } from "./types";
-import { REACH, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
+import { REACH, hasDots, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
 import { expressOn, mergeStops, trackOf } from "./express";
 import { crossingNear, hostsOf, project } from "./geometry";
+import { linkSegments, mergeLinks } from "./links";
 import { refresh } from "./panel";
 import { snapStation, touch } from "./snap";
 import { app, commit, lineOf, onlySelected } from "./state";
@@ -51,6 +52,7 @@ function clutter(s: Station, others: Box[]) {
           : [{ a, b: c, r: e.w / 2 + 3 }];
       });
     });
+  tracks.push(...linkSegments());
   let n = 0;
   for (let i = 0; i <= nx; i++)
     for (let j = 0; j <= ny; j++) {
@@ -188,7 +190,7 @@ export function linkSelected() {
 
 /** 이 역을 환승역으로 만들 때 점을 놓을 자리. 가까이에 다른 노선이 없으면 null. */
 export function transferPlan(s: Station): Vec[] | null {
-  if (s.pts.length > 1 || s.mk == "cap") return null;
+  if (s.pts.length > 1 || hasDots(s)) return null;
   const p: Vec = [s.pts[0][0], s.pts[0][1]];
   if (linesAt(p) > 1) return s.mk == "ring" ? null : [p];
   const c = crossingNear(p, app.map, REACH);
@@ -212,10 +214,9 @@ function absorb(s: Station, rest: Station[]) {
     s.tr = tr.filter((t, i) => tr.findIndex((x) => x.t == t.t && x.c == t.c) == i);
   }
   app.map.stations = app.map.stations.filter((o) => !rest.includes(o));
-  mergeStops(
-    rest.map((o) => o.id),
-    s.id,
-  );
+  const gone = rest.map((o) => o.id);
+  mergeStops(gone, s.id);
+  mergeLinks(gone, s.id);
 }
 
 /* 합치기 전에 서던 노선이 새 자리를 지나지 않으면 옆에서 함께 서게 한다 */
@@ -263,7 +264,7 @@ export function merge() {
     one = linesAt(hub) > 0 && pts.every((p) => gap(p, hub) < REACH);
   absorb(a, S.slice(1));
   moveTo(a, one ? [hub] : pts);
-  a.mk = "cap";
+  a.mk = S.every((s) => s.mk == "bar") ? "bar" : "cap";
   delete a.ord;
   hold(a, had);
   a.bold = true;

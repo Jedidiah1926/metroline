@@ -21,6 +21,7 @@ export function blank(): MetroMap {
     icons: [],
     labels: [],
     express: [],
+    links: [],
     legend: { on: true, x: 40, y: 40, w: 320, s: 0.7 },
   };
 }

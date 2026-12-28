@@ -111,7 +111,10 @@ export function markerBox(s: Station) {
   const P = markerPts(s),
     X = P.map((p) => p[0]),
     Y = P.map((p) => p[1]),
-    r = s.mk == "dot" ? 7 * Math.max(1, scaleOf(s)) : (s.mk == "cap" ? 17 : 12) * scaleOf(s);
+    r =
+      s.mk == "dot"
+        ? 7 * Math.max(1, scaleOf(s))
+        : (s.mk == "cap" ? 17 : s.mk == "bar" ? 13 : 12) * scaleOf(s);
   return { l: Math.min(...X) - r, r: Math.max(...X) + r, t: Math.min(...Y) - r, b: Math.max(...Y) + r };
 }
 

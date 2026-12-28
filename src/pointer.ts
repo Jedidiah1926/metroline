@@ -25,6 +25,7 @@ import {
 } from "./state";
 import { crossingOf, linesAt, linkCrossings, snapStop, spots, tidyMoved, tidyName } from "./stations";
 import { scheduleSave } from "./storage";
+import { connect } from "./links";
 import { toast } from "./toast";
 import { dragSlashes } from "./transfer";
 import { addPath, clickTool, finishDraft, grabAt, hoverTool } from "./tools";
@@ -43,6 +44,7 @@ export function select(s?: Selection, add?: boolean) {
   } else {
     app.sel = s ? [s] : [];
     app.gather = false;
+    app.linking = null;
   }
   app.vertex = null;
   app.leg = null;
@@ -168,6 +170,13 @@ svg.addEventListener("pointerdown", (e) => {
       };
     return;
   }
+  /* 이을 역을 기다리는 중에는 역만 고를 수 있다 */
+  const from = app.linking && onlySelected("st");
+  if (from) {
+    if (h?.dataset.t == "st" && h.dataset.id != from.id) connect(from.id, h.dataset.id!, app.linking!);
+    else toast("이을 다른 역을 누르세요");
+    return;
+  }
   /* 합칠 역을 고르는 중에는 역만, 누를 때마다 더하거나 뺀다 */
   if (app.gather) {
     const id = h?.dataset.t == "st" ? h.dataset.id! : null;
@@ -225,6 +234,10 @@ svg.addEventListener("pointerdown", (e) => {
       R: q.k == "line" ? riders() : [],
       click: true,
     };
+    return;
+  }
+  if (s.t == "lk") {
+    app.drag = { ...D, t: "box", click: true, pick: s, add: e.shiftKey };
     return;
   }
   if (e.shiftKey) {

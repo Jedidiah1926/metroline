@@ -1,6 +1,7 @@
 import type { MapPath, Selection, Station } from "./types";
 import { refresh } from "./panel";
 import { copyItem, dropItem, forget, itemOf, loosen, shiftItem } from "./legend";
+import { copyLinks, pruneLinks } from "./links";
 import { draw } from "./render";
 import { reattach, removeVertex, ride, riders, twins } from "./riders";
 import { COLLECTIONS, app, commit, getItem, lineOf, onlySelected, pathOf } from "./state";
@@ -47,6 +48,7 @@ export function removeSelected() {
     forget("e-" + e.id);
     return false;
   });
+  pruneLinks();
   app.sel = [];
   app.vertex = null;
   if (!lineOf(app.lineId)) app.lineId = app.map.lines[0]?.id;
@@ -56,9 +58,10 @@ export function removeSelected() {
 
 export function duplicate() {
   if (itemOf()) return copyItem();
-  const S = app.sel.filter((s) => s.t != "leg" && s.t != "line");
+  const S = app.sel.filter((s) => s.t != "leg" && s.t != "line" && s.t != "lk");
   if (!S.length) return;
   commit();
+  const ids = new Map<string, string>();
   app.sel = S.map((s) => {
     const o = { ...clone(getItem(s)!), id: uid() };
     if ("pts" in o)
@@ -72,8 +75,10 @@ export function duplicate() {
     }
     if ("off" in o && "stops" in o) o.off += Math.sign(o.off) * 16;
     (app.map[COLLECTIONS[s.t]] as { id: string }[]).push(o);
+    ids.set(s.id, o.id);
     return { t: s.t, id: o.id } as Selection;
   });
+  copyLinks(ids);
   refresh();
   scheduleSave();
 }
@@ -99,7 +104,7 @@ let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** 방향키로 옮기기. 이어서 누르는 동안은 되돌리기 한 번으로 묶는다. */
 export function nudge(dx: number, dy: number) {
-  if (!app.sel.length || app.sel.every((s) => s.t == "line" || s.t == "ex")) return;
+  if (!app.sel.length || app.sel.every((s) => s.t == "line" || s.t == "ex" || s.t == "lk")) return;
   if (!nudgeTimer) {
     commit();
     if (itemOf()) loosen();

@@ -182,8 +182,15 @@ export function legend(): LegendView | null {
       tint = v ? v.color : e.icon!.c,
       r = iconRatio(k);
     if (g.row) {
-      const wip = k == "wip";
-      o += iconSvg(k, x0 + (wip ? 95 : 84) * s, m, (wip ? 110 : Math.min(40, 130 / r)) * s, tint);
+      const wip = k == "wip",
+        walk = k == "walk";
+      o += iconSvg(
+        k,
+        x0 + (wip || walk ? 95 : 84) * s,
+        m,
+        (wip ? 110 : walk ? 80 : Math.min(40, 130 / r)) * s,
+        tint,
+      );
       return name(x0 + 166 * s);
     }
     const z = Math.min(44, 132 / r),

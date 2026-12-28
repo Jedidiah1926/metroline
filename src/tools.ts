@@ -84,6 +84,7 @@ export function setTool(t: Tool) {
   finishDraft(true);
   app.tool = t;
   app.gather = false;
+  app.linking = null;
   app.ghost = null;
   if (t != "sel") {
     const L = TOOL_LAYER[t];

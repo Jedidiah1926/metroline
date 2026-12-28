@@ -13,9 +13,11 @@ export type SnapPoint = Point & {
 };
 
 export type Align = "start" | "middle" | "end";
-export type LineStyle = "solid" | "dash" | "rail" | "twin";
+export type LineStyle = "solid" | "dash" | "rail" | "twin" | "inlay";
 export type PathKind = "line" | "area" | "river" | "border";
-export type Marker = "dot" | "ring" | "cap";
+export type Marker = "dot" | "ring" | "cap" | "bar";
+/** 환승통로의 모양: 흰 대롱, 동그란 점선, 짧은 점선 */
+export type LinkStyle = "bar" | "dot" | "dash";
 export type BuiltinIcon = keyof typeof ICONS;
 
 export interface Line {
@@ -195,6 +197,19 @@ export interface Express {
   stops: string[];
 }
 
+/** 이름이 다른 두 역을 잇는 환승통로. */
+export interface Link {
+  id: string;
+  /** 두 역의 id */
+  a: string;
+  b: string;
+  k: LinkStyle;
+  /** 점선의 색 */
+  color: string;
+  /** 굵기. 없으면 역 크기에 맞춘다 */
+  w?: number;
+}
+
 /** 저장하고 내보내는 지도 전체. */
 export interface MetroMap {
   v: 2;
@@ -211,6 +226,7 @@ export interface MetroMap {
   labels: Label[];
   legend: Legend;
   express: Express[];
+  links: Link[];
 }
 
 /** 고를 수 있는 것의 종류와 그 내용. */
@@ -223,6 +239,7 @@ export interface Items {
   line: Line;
   leg: Legend;
   ex: Express;
+  lk: Link;
 }
 export type ItemKind = keyof Items;
 export type Selection = { [K in ItemKind]: { t: K; id: string } }[ItemKind];

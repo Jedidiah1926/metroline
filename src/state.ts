@@ -1,4 +1,5 @@
 import type {
+  LinkStyle,
   Draft,
   Drag,
   Box,
@@ -27,6 +28,8 @@ export const app: {
   leg: string | null;
   /** 합칠 역을 차례로 고르는 중 */
   gather: boolean;
+  /** 이을 다른 역을 고르는 중이면 그 모양 */
+  linking: LinkStyle | null;
   tool: Tool;
   tab: Tab;
   /** 지금 그리는 노선 */
@@ -55,6 +58,7 @@ export const app: {
   leg: null,
   tool: "sel",
   gather: false,
+  linking: null,
   tab: "prop",
   lineId: undefined,
   iconKind: "air",
@@ -100,6 +104,7 @@ export const COLLECTIONS = {
   path: "paths",
   line: "lines",
   ex: "express",
+  lk: "links",
 } as const;
 
 /** 고른 것의 내용. 이미 지워졌으면 undefined. */

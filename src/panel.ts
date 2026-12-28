@@ -1,5 +1,5 @@
-import type { Align, Express, Line, MapPath, Point, Rider, Station } from "./types";
-import { type Order, cellsOf, linesOf, nearLines, ordersAt, ordersOf, together } from "./bundle";
+import type { Align, Express, Line, Link, MapPath, Point, Rider, Station } from "./types";
+import { type Order, cellsOf, hasDots, linesOf, nearLines, ordersAt, ordersOf, together } from "./bundle";
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
@@ -14,6 +14,7 @@ import {
   signLine,
   signOf,
 } from "./icons";
+import { LINK_STYLES, jointOf, linksAt } from "./links";
 import { expressAt, expressOn, stopsAlong, trackOf } from "./express";
 import { segsOf } from "./geometry";
 import { type Item, SYMBOLS, itemOf, items, setNote } from "./legend";
@@ -73,7 +74,7 @@ function propsHtml() {
     const S = app.sel.flatMap((s) => (s.t == "st" ? (getItem(s) ?? []) : [])),
       n = S.length,
       c = S.filter(crossingOf).length;
-    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", `역 ${n}개를 하나로 합치기`, "k")}</div><p class="n">이름은 처음 고른 역의 것이 남아요.</p>` : ""}${c ? `<div class="bs">${button("link", `노선이 만나는 역 ${c}개를 각각 환승역으로`)}</div>` : ""}${n ? `<div class="bs">${button("tidy", "겹친 이름 정리")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+    return `<h2>${app.sel.length}개 선택</h2><p class="n">함께 끌거나 방향키로 옮길 수 있어요.</p>${n > 1 ? `<div class="bs">${button("merge", `역 ${n}개를 하나로 합치기`, "k")}</div><p class="n">이름은 처음 고른 역의 것이 남아요.</p>${n == 2 && app.sel.length == 2 ? `<h3>따로 두고 잇기</h3><div class="bs">${button("joinbar", "대롱으로 잇기")}${button("joindot", "점선 통로로 잇기")}</div>` : ""}` : ""}${c ? `<div class="bs">${button("link", `노선이 만나는 역 ${c}개를 각각 환승역으로`)}</div>` : ""}${n ? `<div class="bs">${button("tidy", "겹친 이름 정리")}</div>` : ""}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   }
   const s = app.sel[0];
   if (!s || !getItem(s))
@@ -95,7 +96,8 @@ function propsHtml() {
    ["dot", "작은 점"],
    ["ring", "고리"],
    ["cap", "환승 캡슐"],
- ])}${o.mk == "cap" ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요.</p>` : ""}${stopsHtml(o)}${expressHere(o)}${transferHtml(o)} <h3>이름 위치</h3><div class="dir">${DIRS.map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+   ["bar", "이음 고리"],
+ ])}${hasDots(o) ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">${o.mk == "bar" ? "점을 추가해 다른 노선 위로 끌면 두 고리가 대롱으로 이어져요. 건너편 역의 이름이 다르면 아래에서 그 역과 이으세요." : "노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요."}</p>` : ""}${stopsHtml(o)}${linksHtml(o)}${expressHere(o)}${transferHtml(o)} <h3>이름 위치</h3><div class="dir">${DIRS.map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p>${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
   }
   if (s.t == "lab") {
     const o = getItem(s)!;
@@ -119,6 +121,7 @@ function propsHtml() {
     return `<h2>방향 화살표</h2><p class="n">노선을 따라 끌어 옮기면 각도가 저절로 맞아요.</p><div class="bs">${button("rev", "반대로 돌리기", "k")}${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   if (s.t == "leg") return legendHtml();
   if (s.t == "ex") return expressHtml(getItem(s)!);
+  if (s.t == "lk") return linkHtml(getItem(s)!);
   if (s.t == "line") return lineHtml(getItem(s)!);
   const o = getItem(s)!;
   if (o.k == "line") {
@@ -223,6 +226,27 @@ const expressList = (P: MapPath[]) =>
     })
     .join("")}<div class="bs">${button("addex", "급행 넣기")}</div>`;
 
+const nameOf = (s?: Station) => esc(s?.ko.replace(/\n/g, " ") || "이름 없는 역");
+
+/* 고른 환승통로 */
+const linkHtml = (l: Link) => {
+  const j = jointOf(l);
+  return `<h2>환승통로</h2><p class="n">역을 옮기면 통로도 따라와요.</p>${j ? `<div class="bs">${[j.a, j.b].map((s) => `<button class="b" data-st="${esc(s.id)}">${nameOf(s)}</button>`).join("")}</div>` : ""}<div class="f" style="font-size:13px;color:var(--ink2)">모양</div>${segmented("k", l.k, LINK_STYLES)}${l.k == "bar" ? "" : field("color", "색", l.color, "color") + swatches}${rangeField("w", "굵기", j?.w ?? 5, 2, l.k == "bar" ? 30 : 20, 0.5)}${l.k == "bar" ? "" : noteFields("walk")}<div class="bs">${button("del", "통로 삭제", "d")}</div>`;
+};
+
+/* 이 역에서 다른 역으로 가는 통로 */
+const linksHtml = (s: Station) =>
+  app.map.stations.length < 2
+    ? ""
+    : `<h3>다른 역과 잇기</h3>${linksAt(s)
+        .map(
+          ({ l, o }) =>
+            `<div class="row"><button class="m" data-link="${esc(l.id)}"><span><b>${nameOf(o)}</b><small>${LINK_STYLES.find(([k]) => k == l.k)![1]}</small></span></button></div>`,
+        )
+        .join(
+          "",
+        )}<div class="bs">${button("linkbar", "대롱으로 잇기")}${button("linkdot", "점선 통로로 잇기")}</div>`;
+
 const DIRS = ["nw↖", "n↑", "ne↗", "w←", "", "e→", "sw↙", "s↓", "se↘"];
 
 /* 짧은 선과 번호로 알려 주는 환승 노선 */
@@ -269,7 +293,7 @@ const noteFields = (k: string) => {
 };
 
 function lineHtml(l: Line) {
-  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${expressList(app.map.paths.filter((p) => p.k == "line" && p.line == l.id))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 속 점선은 선 안에 연한 토막이 들어가요. 범례에도 같은 모양으로 나와요.</p>${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${expressList(app.map.paths.filter((p) => p.k == "line" && p.line == l.id))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
 }
 
 const lineChip = (l: Line) => `<i class="chip" style="background:${chipStyle(l)}"></i>${esc(l.ko)}`;
@@ -361,11 +385,11 @@ export function drawPanel() {
 export function drawToolStrip() {
   const a = $("#act");
   const n = app.tool == "sel" ? app.sel.filter((s) => s.t == "st").length : 0;
-  a.hidden = !(app.draft && !app.draft.rect) && n < 2 && !app.gather;
+  a.hidden = !(app.draft && !app.draft.rect) && n < 2 && !app.gather && !app.linking;
   if (!app.draft && !a.hidden)
     a.innerHTML =
       (n > 1 ? `<button data-a="merge">역 ${n}개를 하나로 합치기</button>` : "<i></i>") +
-      (app.gather ? `<button data-a="ungather">취소</button>` : "");
+      (app.gather || app.linking ? `<button data-a="ungather">취소</button>` : "");
   if (app.draft && !a.hidden)
     a.innerHTML =
       (app.draft.pts.length > 1 ? `<button data-a="fin">그리기 끝내기</button>` : "<i></i>") +
@@ -398,17 +422,19 @@ export function refresh() {
   drawToolStrip();
   $("#mapName").textContent = app.map.name;
   updateUndoButtons();
-  const one = app.tool == "sel" && !app.gather && onlySelected("st");
+  const one = app.tool == "sel" && !app.gather && !app.linking && onlySelected("st");
   $("#hint").textContent =
-    app.gather && app.tool == "sel"
-      ? "합칠 역을 차례로 누르세요. 다시 누르면 빠져요"
-      : one && cellsOf(one).length > 1
-        ? "색을 끌면 노선 순서가 바뀌어요"
-        : app.tool == "sel" && onlySelected("ex")
-          ? "작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이 바뀌어요"
-          : app.tool == "sel" && onlySelected("leg") && !itemOf()
-            ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
-            : HINT[app.tool] || "";
+    app.linking && app.tool == "sel"
+      ? "이을 다른 역을 누르세요"
+      : app.gather && app.tool == "sel"
+        ? "합칠 역을 차례로 누르세요. 다시 누르면 빠져요"
+        : one && cellsOf(one).length > 1
+          ? "색을 끌면 노선 순서가 바뀌어요"
+          : app.tool == "sel" && onlySelected("ex")
+            ? "작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이 바뀌어요"
+            : app.tool == "sel" && onlySelected("leg") && !itemOf()
+              ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
+              : HINT[app.tool] || "";
   document
     .querySelectorAll<HTMLElement>("[data-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));

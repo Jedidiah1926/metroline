@@ -120,8 +120,18 @@ export const iconNote = (k: string) => {
       n?.ko ??
       l?.ko ??
       e?.ko ??
-      (k == "wip" ? "건설 중" : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
-    en: n?.en ?? l?.en ?? e?.en ?? (k == "wip" ? "Under Construction" : isBuiltin(k) ? ENGLISH[k] : ""),
+      (k == "wip"
+        ? "건설 중"
+        : k == "walk"
+          ? "환승통로"
+          : isBuiltin(k)
+            ? ICONS[k][0]
+            : (logoOf(k)?.name ?? "")),
+    en:
+      n?.en ??
+      l?.en ??
+      e?.en ??
+      (k == "wip" ? "Under Construction" : k == "walk" ? "Transfer Passage" : isBuiltin(k) ? ENGLISH[k] : ""),
     on: l ? l.leg : !n?.off,
   };
 };
@@ -131,7 +141,9 @@ export function usedIcons(): { k: string; c?: string }[] {
   const at = visible.st === false ? [] : app.map.stations.flatMap((s) => s.ic || []),
     free = visible.ico === false ? [] : app.map.icons;
   const wip = visible.line !== false && app.map.paths.some((p) => p.k == "line" && underWork(p));
-  return [...(wip ? ["wip"] : []), ...iconKinds()].flatMap((k) => {
+  const walk = visible.st === false ? undefined : app.map.links.find((l) => l.k != "bar");
+  return [...(wip ? ["wip"] : []), ...(walk ? ["walk"] : []), ...iconKinds()].flatMap((k) => {
+    if (k == "walk") return [{ k, c: walk!.color }];
     if (k == "wip" || at.includes(k)) return [{ k }];
     const i = free.find((i) => i.kind == k);
     return i ? [{ k, c: i.color }] : [];
@@ -154,6 +166,10 @@ export function iconSvg(k: string, x: number, y: number, z: number, c?: string):
     return `<image x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" preserveAspectRatio="none" xlink:href="${L.src}"/>`;
   }
   if (k == "wip") return wipSvg(`M${f(x - z / 2)} ${f(y)}h${f(z)}`, "#6B747D", z / 3);
+  if (k == "walk") {
+    const round = app.map.links.find((l) => l.k != "bar")?.k != "dash";
+    return `<path d="M${f(x - z / 2 + z * 0.06)} ${f(y)}h${f(z * 0.88 + 0.1)}" stroke="${c ?? "#3A3F45"}" stroke-width="${f(z * 0.12)}"${round ? ` stroke-linecap="round" stroke-dasharray="0 ${round2(z * 0.22)}"` : ` stroke-dasharray="${round2(z * 0.24)} ${round2(z * 0.08)}"`}/>`;
+  }
   const n = signLine(k);
   if (n) return signSvg(n, x, y, z);
   if (!isBuiltin(k)) return "";
@@ -165,7 +181,7 @@ export const iconLabel = (k: string) => {
   const L = logoOf(k);
   return L
     ? `<img src="${L.src}" alt="" style="height:24px;max-width:64px;object-fit:contain;flex:none"><span class="el">${esc(L.name)}</span>`
-    : `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(k, 12, 12, 24)}</svg>${isBuiltin(k) ? ICONS[k][0] : k == "wip" ? "건설 중인 구간" : ""}`;
+    : `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(k, 12, 12, 24)}</svg>${isBuiltin(k) ? ICONS[k][0] : k == "wip" ? "건설 중인 구간" : k == "walk" ? "환승통로" : ""}`;
 };
 
 /* 로고는 작게 줄여 담아 저장 공간을 아낀다 */
@@ -209,13 +225,21 @@ export async function readLogo(f: File): Promise<Logo> {
   }
 }
 
-/* 실선, 점선, 철도 무늬(테두리 안에 흰 토막), 두 줄(속이 흰 선) */
+/* 실선, 점선, 철도 무늬(테두리 안에 흰 토막), 두 줄(속이 흰 선), 속 점선(안에 연한 토막) */
 export const LINE_STYLES: [LineStyle, string][] = [
   ["solid", "실선"],
   ["dash", "점선"],
-  ["rail", "철도 무늬"],
+  ["rail", "철도"],
   ["twin", "두 줄"],
+  ["inlay", "속 점선"],
 ];
+
+/** 속 점선의 연한 토막. 끝이 둥글다. */
+export const inlay = (d: string, w: number, dashes: string, x = "") =>
+  `<path d="${d}" fill="none" stroke-linejoin="round" stroke="#fff" stroke-opacity=".5" stroke-width="${round2(w * INLAY)}" stroke-dasharray="${dashes}"${x} style="stroke-linecap:round"/>`;
+
+/** 선 굵기에 견준 토막의 굵기. */
+export const INLAY = 0.62;
 
 export function lineSvg(d: string, c: string, w: number, sty?: LineStyle) {
   const a = `d="${d}" fill="none" stroke-linejoin="round"`;
@@ -224,6 +248,10 @@ export function lineSvg(d: string, c: string, w: number, sty?: LineStyle) {
   if (sty == "rail")
     return `<path ${a} stroke="${c}" stroke-width="${w}"/><path ${a} stroke="#fff" stroke-width="${w * 0.56}" stroke-dasharray="${w * 1.6} ${w * 1.6}"/>`;
   const body = `<path ${a} stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  if (sty == "inlay")
+    return (
+      body + inlay(d, w, `${round2(w * 2.3)} ${round2(w * 3.7)}`, ` stroke-dashoffset="${round2(-w * 0.86)}"`)
+    );
   return sty == "twin"
     ? body + `<path ${a} stroke="#fff" stroke-width="${round2(w * 0.5)}" stroke-linecap="round"/>`
     : body;
@@ -236,4 +264,6 @@ export const chipStyle = (l: Line) =>
       ? `repeating-linear-gradient(#fff 0 5px,${l.color} 5px 10px);box-shadow:inset 0 0 0 2px ${l.color}`
       : l.sty == "twin"
         ? `linear-gradient(90deg,${l.color} 30%,#fff 30% 70%,${l.color} 70%)`
-        : l.color;
+        : l.sty == "inlay"
+          ? `linear-gradient(#fff8,#fff8) center/60% 50% no-repeat,${l.color}`
+          : l.color;
