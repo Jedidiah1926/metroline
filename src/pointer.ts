@@ -1,7 +1,7 @@
 import type { Arrow, Grabbed, ItemKind, Layer, Point, Selection, Station, Vec, VertexRef } from "./types";
 import { alignCorners, unbend } from "./align";
 import { $, svg } from "./dom";
-import { lineAt, setOrder, shiftOf, shownPath } from "./bundle";
+import { lineAt, rooted, setOrder, shiftOf, shownPath } from "./bundle";
 import { clearNames, dragEnd, dragSide, sortEnds, toggleStop, trackOf } from "./express";
 import { hostsOf, intersect } from "./geometry";
 import { drawPanel, refresh } from "./panel";
@@ -120,6 +120,7 @@ svg.addEventListener("pointerdown", (e) => {
       ...D,
       t: "vert",
       g: shiftOf(q, i),
+      tip: rooted(q, i),
       pre,
       q: q.id,
       i,
@@ -359,8 +360,10 @@ svg.addEventListener("pointermove", (e) => {
       setView();
       return;
     case "vert": {
-      const q = pathOf(drag.q)!,
-        n = snapVertex([p[0] - drag.g[0], p[1] - drag.g[1]], q, drag.i, free),
+      /* 다른 선에 붙어 비켜 보이던 끝은, 혼자 떼면 제자리에 보인다 */
+      const alone = drag.tip && (e.ctrlKey || e.metaKey || drag.tw.every(([id]) => id == drag.q)),
+        q = pathOf(drag.q)!,
+        n = snapVertex(p, q, drag.i, free, alone ? [0, 0] : drag.g, drag.tw),
         v = q.pts[drag.i];
       v[0] = n[0];
       v[1] = n[1];

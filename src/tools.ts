@@ -13,14 +13,14 @@ import type {
   Vec,
 } from "./types";
 import { $, svg } from "./dom";
-import { arrowSpot, lineAt, shownPaths, steady } from "./bundle";
+import { arrowSpot, driftAt, lineAt, shownPath, shownPaths, steady } from "./bundle";
 import { hostsOf, insidePolygon } from "./geometry";
 import { ICONS, isBuiltin, signLine, signSize } from "./icons";
 import { drawToolStrip, refresh } from "./panel";
 import { select } from "./pointer";
 import { legend } from "./legend";
 import { drawOverlay } from "./render";
-import { snapDraw, snapStation } from "./snap";
+import { seenAt, snapDraw, snapStation } from "./snap";
 import { NEW_NAME, crossingOf, linesAt, linkCrossings, linkPath, snapStop, tidyName } from "./stations";
 import { app, commit, lineOf, locked, pathOf, visible } from "./state";
 import { scheduleSave } from "./storage";
@@ -110,6 +110,11 @@ function stopGhost(p: Vec, free: boolean): SnapPoint {
   return linesAt(q) > 1 ? Object.assign(q as Point, { hit: true }) : q;
 }
 
+function arrowGhost(p: Vec): SnapPoint {
+  const q = snapStation(p);
+  return Object.assign(q as Point, { o: driftAt(q, p) });
+}
+
 /** 역 도구로도 이미 있는 역이나 이름은 바로 집을 수 있다. 노선 위에 걸친 이름은 노선이 먼저다. */
 export function grabAt(p: Vec): { s: Station; txt: boolean } | null {
   let best: Station | null = null,
@@ -149,7 +154,7 @@ function hover(e: MouseEvent) {
     : app.tool == "st"
       ? stopGhost(p, e.shiftKey)
       : app.tool == "arr"
-        ? snapStation(p)
+        ? arrowGhost(p)
         : null;
   drawOverlay();
 }
@@ -247,7 +252,10 @@ export function clickTool(p: Vec, e: PointerEvent) {
         );
         if (q) {
           const rev = q.pts[0][0] == g[0] && q.pts[0][1] == g[1];
-          app.draft.pts = clone(q.pts);
+          const seen = shownPath(q).pts;
+          app.draft.pts = q.pts.map((v, i): SnapPoint =>
+            Object.assign([...v] as Point, { o: [seen[i][0] - v[0], seen[i][1] - v[1]] as Vec }),
+          );
           if (rev) app.draft.pts.reverse();
           app.draft.ext = q.id;
           app.draft.rev = rev;
@@ -258,12 +266,16 @@ export function clickTool(p: Vec, e: PointerEvent) {
       return;
     }
     const l = app.draft.pts[app.draft.pts.length - 1];
+    const at = seenAt(l);
     if (g.close) {
       app.draft.closed = true;
       finishDraft();
       return;
     }
-    if (Math.hypot(l[0] - g[0], l[1] - g[1]) < 0.5 || Math.hypot(l[0] - p[0], l[1] - p[1]) < 8 / app.view.k) {
+    if (
+      Math.hypot(l[0] - g[0], l[1] - g[1]) < 0.5 ||
+      Math.hypot(at[0] - p[0], at[1] - p[1]) < 8 / app.view.k
+    ) {
       if (app.draft.pts.length > 1) finishDraft();
       return;
     }

@@ -1,4 +1,17 @@
-import type { Box, ItemKind, Layer, Line, MapPath, Slab, Station, TextRun, Vec } from "./types";
+import type {
+  Box,
+  ItemKind,
+  Layer,
+  Line,
+  MapPath,
+  Point,
+  Slab,
+  SnapPoint,
+  Station,
+  TextRun,
+  Vec,
+} from "./types";
+import { seenAt } from "./snap";
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
@@ -488,11 +501,13 @@ export function drawOverlay() {
   for (const g of app.guides)
     o += `<line x1="${g[0] - g[2] * 4000}" y1="${g[1] - g[3] * 4000}" x2="${g[0] + g[2] * 4000}" y2="${g[1] + g[3] * 4000}" stroke="${C}" stroke-width="${z}" stroke-dasharray="${5 * z}" pointer-events="none"/>`;
   if (app.draft) {
-    const p = [...app.draft.pts, ...(app.ghost ? [...(app.ghost.via || []), app.ghost] : [])],
+    const shown = (q: SnapPoint): Point => (q.o ? [...seenAt(q), q[2] ?? 0] : q),
+      pts = app.draft.pts.map(shown),
+      p = [...pts, ...(app.ghost ? [...(app.ghost.via || []), shown(app.ghost)] : [])],
       c =
         app.draft.k == "line" ? lineOf(app.draft.line)?.color : app.draft.k == "river" ? app.draft.color : C;
     o += `<path d="${pathData(p, app.draft.rect)}" fill="${app.draft.k == "area" ? "#0b5cff22" : "none"}" stroke="${c}" stroke-width="${app.draft.k == "line" ? lineOf(app.draft.line)?.w : app.draft.k == "river" ? 15 : 2.5 * z}" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/><path d="${pathData(p, app.draft.rect)}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
-    app.draft.pts.forEach(
+    pts.forEach(
       (q) =>
         (o += `<circle cx="${q[0]}" cy="${q[1]}" r="${5 * z}" fill="#fff" stroke="${C}" stroke-width="${2 * z}"/>`),
     );
@@ -513,7 +528,7 @@ export function drawOverlay() {
       `<g opacity="${n ? 1 : 0.55}">${stationSvg(s)}</g>` +
       `<circle cx="${round1((b.l + b.r) / 2)}" cy="${round1((b.t + b.b) / 2)}" r="${round1(Math.max(r, 9 * z))}" fill="none" stroke="${n ? C : "var(--ink2)"}" stroke-width="${2 * z}"${n ? "" : ` stroke-dasharray="${3 * z}"`}/>`;
   } else if (app.ghost && app.tool != "sel")
-    o += `<circle cx="${app.ghost[0]}" cy="${app.ghost[1]}" r="${(app.ghost.hit ? 9 : 5) * z}" fill="${app.ghost.hit ? "none" : C}" stroke="${C}" stroke-width="${2 * z}"/>`;
+    o += `<circle cx="${seenAt(app.ghost)[0]}" cy="${seenAt(app.ghost)[1]}" r="${(app.ghost.hit ? 9 : 5) * z}" fill="${app.ghost.hit ? "none" : C}" stroke="${C}" stroke-width="${2 * z}"/>`;
   if (app.drag?.t == "box" && app.drag.b)
     o += `<rect x="${app.drag.b.x}" y="${app.drag.b.y}" width="${app.drag.b.w}" height="${app.drag.b.h}" fill="#0b5cff22" stroke="${C}" stroke-width="${z}"/>`;
   $("#over").innerHTML = o;
