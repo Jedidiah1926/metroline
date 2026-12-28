@@ -4,7 +4,7 @@ import { expressAt, stopSize } from "./express";
 import { hostsOf } from "./geometry";
 import { signOf } from "./icons";
 import { refresh } from "./panel";
-import { METRO } from "./seoul";
+import { METRO } from "./metro";
 import { app, commit, lineOf, onlySelected } from "./state";
 import { scheduleSave } from "./storage";
 import { stationBox, tidyBox, widthOf } from "./text";
