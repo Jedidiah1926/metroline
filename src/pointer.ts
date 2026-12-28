@@ -4,6 +4,7 @@ import { $, svg } from "./dom";
 import { lineAt, rooted, setOrder, shiftOf, shownPath } from "./bundle";
 import { clearNames, dragEnd, dragSide, sortEnds, toggleStop, trackOf } from "./express";
 import { hostsOf, intersect } from "./geometry";
+import { haul, startHaul } from "./haul";
 import { drawPanel, refresh } from "./panel";
 import { closePop } from "./popup";
 import { dropAt, itemAt, itemOf, legend, loosen, resize } from "./legend";
@@ -154,6 +155,12 @@ svg.addEventListener("pointerdown", (e) => {
   if (m && only) {
     const i = +m.dataset.mid!;
     app.drag = { ...D, t: "mid", pre, g: shiftOf(only, i, (i + 1) % only.pts.length), q: only.id, i };
+    return;
+  }
+  const one = T.closest("[data-haul]") && onlySelected("st"),
+    H = one && startHaul(one);
+  if (H) {
+    app.drag = { ...D, t: "haul", pre, h: H, was: spots() };
     return;
   }
   if (f) {
@@ -417,6 +424,9 @@ svg.addEventListener("pointermove", (e) => {
       }
       break;
     }
+    case "haul":
+      haul(drag.h, dx, dy, free);
+      break;
     case "tr": {
       const s = getItem({ t: "st", id: drag.id });
       if (s) dragSlashes(s, p);
@@ -602,6 +612,11 @@ function pointerUp(e: PointerEvent) {
     }
     refresh();
     return;
+  }
+  if (d.t == "haul") {
+    tap = null;
+    if (d.moved) tidyMoved(d.was);
+    else toast("끌면 이 역을 지나는 노선도 함께 움직여요");
   }
   if (d.moved && d.pre) {
     const e = d.t == "ex" && d.k == "side" ? getItem({ t: "ex", id: d.id }) : null;

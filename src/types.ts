@@ -1,6 +1,8 @@
 import type { ICONS } from "./icons";
 
 /** 지도 좌표. */
+import type { Haul } from "./haul";
+
 export type Vec = [x: number, y: number];
 /** 노선이나 땅의 꼭짓점. 셋째 값은 모서리 둥글기. */
 export type Point = [x: number, y: number, radius?: number];
@@ -390,6 +392,8 @@ export type Drag = DragBase &
       }
     | { t: "whole"; q: string; o: Point[]; R: Rider[] }
     | { t: "dot"; i: number }
+    /** 역을 지나는 노선과 함께 옮기는 중 */
+    | { t: "haul"; h: Haul; was: Map<string, string> }
     /** 모서리 맞추기(i번째)나 펴기(-1) 단추를 누르는 중 */
     | { t: "align"; i: number }
     | {

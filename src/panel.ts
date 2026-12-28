@@ -476,12 +476,14 @@ export function refresh() {
       : app.gather && app.tool == "sel"
         ? "합칠 역을 차례로 누르세요. 다시 누르면 빠져요"
         : one && cellsOf(one).length > 1
-          ? "색을 끌면 노선 순서가 바뀌어요"
-          : app.tool == "sel" && onlySelected("ex")
-            ? "작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이 바뀌어요"
-            : app.tool == "sel" && onlySelected("leg") && !itemOf()
-              ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
-              : HINT[app.tool] || "";
+          ? "색을 끌면 노선 순서가 바뀌고, 십자 화살표를 끌면 노선과 함께 옮겨요"
+          : one && linesOf(one).length
+            ? "십자 화살표를 끌면 지나는 노선과 함께 옮겨요"
+            : app.tool == "sel" && onlySelected("ex")
+              ? "작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이 바뀌어요"
+              : app.tool == "sel" && onlySelected("leg") && !itemOf()
+                ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
+                : HINT[app.tool] || "";
   document
     .querySelectorAll<HTMLElement>("[data-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));
