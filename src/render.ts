@@ -21,6 +21,7 @@ import {
   cellsOf,
   mirrored,
   dotScale,
+  linesOf,
   markerPts,
   marksOf,
   scaleOf,
@@ -363,6 +364,38 @@ export function chipsAt(s: Station) {
   return { ids: flip ? ids.reverse() : ids, flip, x0: (k.l + k.r) / 2 - ((L.length - 1) / 2) * CHIP * z, y };
 }
 
+/* 역을 지나는 노선까지 함께 옮기는 손잡이. 이름과 순서 칩을 가리지 않는 쪽에 둔다 */
+function haulSvg(s: Station, z: number) {
+  const on = linesOf(s);
+  if (app.tool != "sel" || !on.length || locked.line || app.drag?.t == "order") return "";
+  const k = markerBox(s),
+    x = (k.l + k.r) / 2,
+    y = (k.t + k.b) / 2,
+    b = stationBox(s),
+    c = chipsAt(s),
+    n = c ? c.ids.length - 1 : 0,
+    busy: Box[] = [
+      ...(b ? [b] : []),
+      ...(c ? [{ x: c.x0 - 32 * z, y: c.y - 19 * z, w: (n * CHIP + 64) * z, h: 38 * z }] : []),
+    ],
+    r = 17 * z,
+    spots: Vec[] = [
+      [k.r + 28 * z, y],
+      [k.l - 28 * z, y],
+      [x, k.b + 28 * z],
+      [x, k.t - 28 * z],
+      [k.r + 24 * z, k.b + 24 * z],
+      [k.l - 24 * z, k.b + 24 * z],
+    ],
+    [p] = [
+      ...spots.filter(([x, y]) =>
+        busy.every((b) => x + r < b.x || x - r > b.x + b.w || y + r < b.y || y - r > b.y + b.h),
+      ),
+      spots[2],
+    ];
+  return `<g data-haul="1" transform="translate(${p[0]} ${p[1]}) scale(${z})" style="cursor:move"><title>끌어서 지나는 노선과 함께 옮기기</title><circle r="22" fill="transparent"/><circle r="15" fill="var(--panel)" stroke="var(--sel)" stroke-width="2"/><path d="M0-9V9M-9 0H9M-3-6l3-3 3 3M-3 6l3 3 3-3M-6-3l-3 3 3 3M6-3l3 3-3 3" fill="none" stroke="var(--sel)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+}
+
 /* 끌어서 순서를 바꾸는 색 칩들 */
 function chipsSvg(s: Station, z: number) {
   const d = app.drag?.t == "order" ? app.drag : null,
@@ -475,7 +508,7 @@ export function drawOverlay() {
       !app.linking &&
       (!app.drag?.moved || app.drag.t == "order")
     )
-      o += chipsSvg(getItem(s)!, z);
+      o += chipsSvg(getItem(s)!, z) + haulSvg(getItem(s)!, z);
     if (s.t == "path") {
       const w = getItem(s);
       if (!w) continue;

@@ -16,6 +16,7 @@ npm run check   # 타입과 코드 모양을 검사합니다
 | `types.ts` | 지도 데이터의 모양 |
 | `state.ts` | 화면이 함께 쓰는 상태, 되돌리기 |
 | `geometry.ts`, `snap.ts`, `riders.ts` | 곡선 계산, 맞춤, 노선을 따라 움직이는 역 |
+| `haul.ts` | 역을 지나는 노선과 함께 옮기기 |
 | `stations.ts` | 환승역 만들기, 이름 자리 잡기 |
 | `align.ts` | 갈라지는 노선의 모서리 높이 맞추기 |
 | `pattern.ts` | 갈라지는 점선·철도 무늬 그리기 |
