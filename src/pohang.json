@@ -5,6 +5,7 @@
   "h": 1800,
   "bg": "#FFFFFF",
   "lines": [
+    {"id": "0bxuv2i", "ko": "고속철", "en": "High-Speed Rail", "color": "#c2187a", "w": 10, "sty": "rail", "leg": true},
     {"id": "795g02r", "ko": "국철", "en": "National Train", "color": "#6B747D", "w": 10, "sty": "rail", "leg": true},
     {"id": "shcjp9u", "ko": "동해선", "en": "Donghae Line", "color": "#0054a6", "w": 10, "sty": "rail", "leg": true},
     {"id": "ioxjwkd", "ko": "1호선", "en": "Line 1", "color": "#00a3d9", "w": 10, "sty": "solid", "leg": true},
@@ -14,9 +15,10 @@
     {"id": "8i5yaf9", "k": "area", "line": "795g02r", "name": "호수", "color": "#CFE8F6", "w": 13, "pts": [[1075.7, 854.3], [1075.7, 894.3], [925.7, 893.9000000000001], [905.7, 873.9000000000001], [765.7, 1013.9000000000001], [765.7, 1023.9000000000001], [785.7, 1043.9], [815.7, 1013.9000000000001], [845.7, 1013.9000000000001], [885.7, 1053.9], [905.7, 1033.9], [905.7, 1000], [920, 1000], [920, 1020], [950, 1020], [950, 980], [965.7, 980], [965.7, 1020], [990, 1020], [990, 963.9000000000001], [1005.7, 963.9000000000001], [1005.7, 1024.3], [960, 1070], [1100, 1210], [1200, 1210], [1200, 0], [930, 0], [1060, 130], [1160, 130], [1160, 300], [1060, 300], [1060, 250], [1030, 250], [940, 340], [940, 460], [900, 460], [820, 540], [740, 540], [650, 630], [650, 770], [700, 820], [700, 860], [730, 890], [840, 780]], "closed": true},
     {"id": "phjktbi", "k": "river", "line": "795g02r", "name": "강", "color": "#CFE8F6", "w": 35, "pts": [[737.7, 857.7], [467.70000000000005, 1127.7], [-2.2999999999999545, 1127.7]], "closed": false},
     {"id": "mymdyol", "k": "area", "line": "795g02r", "name": "호수", "color": "#CFE8F6", "w": 13, "pts": [[700, 835.8], [700, 885.8], [730, 855.8]], "closed": true},
-    {"id": "s3maua2", "k": "line", "line": "795g02r", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[1135, 230], [1050, 230], [950, 130], [560, 130], [410, 280], [410, 490], [410, 632.5], [102.5, 940], [102.5, 940], [2.5, 940]], "closed": false, "side": {"lta8pes": -1, "yhoajfq": 1}},
-    {"id": "2jlqny0", "k": "line", "line": "795g02r", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[102.5, 940], [232.5, 1070], [727.5, 1070]], "closed": false},
-    {"id": "k9pqtul", "k": "line", "line": "shcjp9u", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[905, 1800], [905, 1245], [620, 960], [620, 580], [620, 565.4], [534.6, 480], [411, 481], [291, 481], [201, 391], [201, 1]], "closed": false, "side": {"lta8pes": 1}},
+    {"id": "s3maua2", "k": "line", "line": "795g02r", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[1135, 230], [1050, 230], [950, 130], [560, 130], [410, 280], [411, 626.5], [97.5, 940], [-2.5, 940]], "closed": false, "side": {"lta8pes": -1, "yhoajfq": -1}},
+    {"id": "2jlqny0", "k": "line", "line": "795g02r", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[97.5, 940], [227.5, 1070], [727.5, 1070]], "closed": false},
+    {"id": "k9pqtul", "k": "line", "line": "shcjp9u", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[790, 1805], [905, 1690], [905, 1245], [620, 960], [620, 580], [620, 565], [536, 481], [411, 481]], "closed": false, "side": {"lta8pes": 1}},
+    {"id": "upyk8ud", "k": "line", "line": "0bxuv2i", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[-2.5, 940], [97.5, 940], [411, 626.5], [411, 481], [411, -4]], "closed": false, "side": {"lta8pes": 1}},
     {"id": "lta8pes", "k": "line", "line": "ioxjwkd", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[411, 941], [570.7, 940.2], [620, 890.9], [620, 750], [620, 580], [700, 500], [805.1, 500], [900, 405.1], [900, 320], [940, 280], [940, 200], [886, 146], [756, 146], [566, 146], [411, 301], [411, 481]], "closed": false},
     {"id": "yhoajfq", "k": "line", "line": "vv6jx46", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[905, 1245], [905, 1355], [810, 1450], [559.8, 1450], [411, 1301.2], [411, 941], [411, 481]], "closed": false, "side": {"r8pzwxs": 1}},
     {"id": "306nkul", "k": "line", "line": "ioxjwkd", "name": "", "color": "#FFFFFF", "w": 13, "pts": [[230, 940], [411, 941]], "closed": false}
@@ -26,26 +28,32 @@
     {"id": "jhdk3t8", "pts": [[715, 146]], "mk": "dot", "ko": "한동대입구", "en": "Handong University", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": 0, "dy": 38, "bold": false, "ic": []},
     {"id": "2nnv1qh", "pts": [[940, 240.1]], "mk": "dot", "ko": "포항대입구", "en": "Pohang University", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -18, "dy": -3, "bold": false, "ic": []},
     {"id": "ygpsf4n", "pts": [[750, 500]], "mk": "dot", "ko": "영일대", "en": "Yeongildae", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": 0, "dy": -43, "bold": false, "ic": []},
-    {"id": "po0lvjn", "pts": [[900, 363.3]], "mk": "dot", "ko": "장량", "en": "Jang-lyang", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -18, "dy": -3, "bold": false, "ic": []},
+    {"id": "po0lvjn", "pts": [[900, 363.3]], "mk": "dot", "ko": "장량", "en": "Jangnyang", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -18, "dy": -3, "bold": false, "ic": []},
     {"id": "5whdwle", "pts": [[620, 594.5]], "mk": "cap", "ko": "북구청", "en": "Buk-gu Office", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -24, "dy": -3, "bold": false, "ic": [], "ord": ["ioxjwkd", "shcjp9u"]},
     {"id": "dm52nxa", "pts": [[620, 705.6]], "mk": "cap", "ko": "고속버스터미널", "en": "Express Bus Terminal", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -24, "dy": -3, "bold": false, "ic": ["bus"]},
     {"id": "n4y6omn", "pts": [[620, 821]], "mk": "cap", "ko": "죽도", "en": "Jukdo", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -24, "dy": -3, "bold": false, "ic": []},
     {"id": "bx0g491", "pts": [[730, 1070]], "mk": "cap", "ko": "포스코", "en": "POSCO", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": -42, "dy": 62, "bold": false, "ic": ["rail"], "ord": ["shcjp9u", "795g02r"]},
     {"id": "92jz5jo", "pts": [[822.9, 1162.9]], "mk": "ring", "ko": "제철", "en": "Jecheol", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -7, "dy": 38, "bold": false, "ic": []},
     {"id": "u01o8t3", "pts": [[905, 1245]], "mk": "cap", "ko": "포항경주공항", "en": "Pohang-Gyeongju Airport", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 13, "dy": 44, "bold": false, "ic": ["air"], "ord": ["vv6jx46", "shcjp9u"]},
-    {"id": "m5zrlca", "pts": [[685, 1450]], "mk": "dot", "ko": "오천", "en": "Ohcheon", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": 0, "dy": 38, "bold": false, "ic": []},
+    {"id": "m5zrlca", "pts": [[685, 1450]], "mk": "dot", "ko": "오천", "en": "Ocheon", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": 0, "dy": 38, "bold": false, "ic": []},
     {"id": "boxvj2q", "pts": [[487.7, 1377.9]], "mk": "dot", "ko": "흥덕산업단지", "en": "Heungdeok Industrial Complex", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -16, "dy": 13, "bold": false, "ic": []},
     {"id": "dazbx7h", "pts": [[411, 1220]], "mk": "dot", "ko": "연일", "en": "Yeonil", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -18, "dy": -3, "bold": false, "ic": []},
     {"id": "5g9g3zz", "pts": [[411, 1036.1]], "mk": "dot", "ko": "남구청", "en": "Nam-gu Office", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -18, "dy": -3, "bold": false, "ic": []},
     {"id": "fpipla5", "pts": [[411, 941]], "mk": "cap", "ko": "시청", "en": "City Hall", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 28, "dy": 44, "bold": false, "ic": [], "ord": ["vv6jx46", "ioxjwkd"]},
-    {"id": "505a1qc", "pts": [[230, 940]], "mk": "ring", "ko": "포항공대입구", "en": "POSTECH", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": 0, "dy": 38, "bold": false, "ic": []},
-    {"id": "ecmvni2", "pts": [[499.2, 212.8]], "mk": "dot", "ko": "선린대입구", "en": "Seolin University", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 7, "dy": 38, "bold": false, "ic": []},
-    {"id": "sqmdy0v", "pts": [[411, 481]], "mk": "cap", "ko": "포항", "en": "Pohang", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 87, "dy": -46, "bold": true, "ic": ["rail", "hsr"], "ord": ["vv6jx46", "795g02r", "ioxjwkd", "shcjp9u"]}
+    {"id": "505a1qc", "pts": [[230, 940]], "mk": "ring", "ko": "포항공대입구", "en": "POSTECH", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 9, "dy": -46, "bold": false, "ic": []},
+    {"id": "ecmvni2", "pts": [[499.2, 212.8]], "mk": "dot", "ko": "선린대입구", "en": "Sunlin University", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 7, "dy": 38, "bold": false, "ic": []},
+    {"id": "sqmdy0v", "pts": [[411, 481]], "mk": "cap", "ko": "포항", "en": "Pohang", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 15, "dy": 40, "bold": false, "ic": ["rail", "hsr"], "ord": ["0bxuv2i", "795g02r", "ioxjwkd", "vv6jx46", "shcjp9u"]},
+    {"id": "w1ycvrw", "pts": [[411, 820]], "mk": "dot", "ko": "이동", "en": "I-dong", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "start", "dx": 18, "dy": -3, "bold": false, "ic": []},
+    {"id": "lc6htwc", "pts": [[164.3, 1006.8]], "mk": "ring", "ko": "효자", "en": "Hyoja", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "end", "dx": -14, "dy": 45, "ic": ["rail"]},
+    {"id": "8ct5iq3", "pts": [[590, 1070]], "mk": "ring", "ko": "괴동", "en": "Goedong", "koSub": "", "enSub": "", "note": "", "size": 23, "al": "middle", "dx": -1, "dy": 62, "ic": ["rail"]}
   ],
   "arrows": [],
   "logos": [],
   "icons": [],
   "labels": [],
   "express": [],
-  "legend": {"on": true, "x": 21, "y": 1515, "w": 320, "s": 0.7, "ic": {"air": {"off": true}, "port": {"off": true}, "hsr": {"off": true}, "rail": {"off": true}, "bus": {"off": true}}}
+  "links": [
+    {"id": "dghd9y5", "a": "lc6htwc", "b": "505a1qc", "k": "tick", "color": "#3A3F45"}
+  ],
+  "legend": {"on": true, "x": 21, "y": 1456, "w": 320, "s": 0.7, "ic": {"air": {"off": true}, "port": {"off": true}, "hsr": {"off": true}, "rail": {"off": true}, "bus": {"off": true}, "walk": {"off": true}}, "bw": 5}
 }
