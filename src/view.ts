@@ -1,5 +1,6 @@
 import type { Vec } from "./types";
 import { $, svg } from "./dom";
+import { steady } from "./bundle";
 import { legend } from "./legend";
 import { draw, drawHits, drawOverlay } from "./render";
 import { app } from "./state";
@@ -37,7 +38,7 @@ export function zoom(f: number, x?: number, y?: number) {
   app.view = { k, x: w[0] - (x - r.left) / k, y: w[1] - (y - r.top) / k };
   app.fitted = false;
   setView();
-  drawHits(legend());
+  steady(() => drawHits(legend()));
   drawOverlay();
 }
 

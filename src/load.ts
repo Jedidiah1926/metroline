@@ -267,6 +267,24 @@ export function parseMap(raw: unknown): MetroMap {
     const L = Array.isArray(v) ? v.filter((l) => M.lines.some((x) => x.id === l)) : [];
     return L.length ? { [k]: [...new Set(L)] as string[] } : {};
   };
+  const transfers = (x: Raw): Pick<Station, "tr" | "td" | "tl"> => {
+    const tr = (Array.isArray(x.tr) ? x.tr : [])
+      .filter((t: Raw) => t && typeof t == "object")
+      .slice(0, 12)
+      .map((t: Raw) => ({
+        t: s(t.t).slice(0, 20),
+        c: hexOr(t.c, "#0052A4"),
+        ...(t.h ? { h: true } : {}),
+      }));
+    const n = numOr(x.tl, 0);
+    return tr.length
+      ? {
+          tr,
+          td: oneOf(x.td, ["sw", "nw", "ne", "se", "w", "e", "s", "n"], "sw"),
+          ...(n > 0 ? { tl: Math.min(200, Math.max(10, n)) } : {}),
+        }
+      : {};
+  };
   M.stations = o.stations
     .filter((x: Raw) => x.pts?.length)
     .map((x: Raw) => ({
@@ -287,6 +305,7 @@ export function parseMap(raw: unknown): MetroMap {
       ...lineIds("skip", x.skip),
       ...lineIds("ord", x.ord),
       ...lineIds("join", x.join),
+      ...transfers(x),
     }));
   M.arrows = (o.arrows || []).map((a: Raw) => ({
     id: s(a.id) || uid(),

@@ -90,10 +90,13 @@ let cache: Layout | null = null,
 const dots = new Map<Station, Dot[]>(),
   marks = new Map<Station, Mark[]>();
 
-function once<T>(m: Map<Station, T>, s: Station, f: (s: Station) => T): T {
+/** 한 번 그리는 동안 기억해 둘 것이 더 있으면 여기에 넣는다. 다 그리면 비운다. */
+export const perDraw: Map<unknown, unknown>[] = [dots, marks];
+
+export function once<K, T>(m: Map<K, T>, s: K, f: (s: K) => T): T {
   if (!held) return f(s);
   let v = m.get(s);
-  if (!v) m.set(s, (v = f(s)));
+  if (v === undefined) m.set(s, (v = f(s)));
   return v;
 }
 
@@ -160,8 +163,7 @@ export function steady<T>(f: () => T): T {
     return f();
   } finally {
     if (!--held) {
-      dots.clear();
-      marks.clear();
+      for (const m of perDraw) m.clear();
     }
   }
 }

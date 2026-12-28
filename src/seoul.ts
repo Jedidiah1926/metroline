@@ -723,6 +723,9 @@ const points = (s: string, r = 11): Point[] =>
     return q ? [x * K, y * K, q * K] : [x * K, y * K];
   });
 
+/** 수도권 노선의 이름과 색. 환승 노선을 고를 때 쓴다. */
+export const METRO = LINES.filter((l) => !l.hide).map(({ ko, color, sign }) => ({ ko, color, sign }));
+
 export function seoul(): MetroMap {
   const M: MetroMap = {
       ...blank(),

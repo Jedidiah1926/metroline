@@ -23,10 +23,11 @@ import {
   updateUndoButtons,
   visible,
 } from "./state";
-import { linesAt, snapStop, spots, tidyMoved, tidyName } from "./stations";
+import { crossingOf, linesAt, linkCrossings, snapStop, spots, tidyMoved, tidyName } from "./stations";
 import { scheduleSave } from "./storage";
 import { toast } from "./toast";
-import { addPath, clickTool, finishDraft, hoverTool } from "./tools";
+import { dragSlashes } from "./transfer";
+import { addPath, clickTool, finishDraft, grabAt, hoverTool } from "./tools";
 import { clone, point, round1, roundVec } from "./util";
 import { setView, toMap, zoom } from "./view";
 
@@ -83,12 +84,19 @@ svg.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.button) return;
-  if (app.tool != "sel") {
+  const grab = app.tool == "st" ? grabAt(p) : null;
+  if (app.tool != "sel" && !grab) {
     app.drag = { ...D, t: "tool" };
     if (e.pointerType != "mouse") hoverTool(e);
     return;
   }
-  const T = e.target as Element,
+  app.ghost = null;
+  const T =
+      (grab &&
+        document.querySelector(
+          `#hits [data-t="st"][data-id="${CSS.escape(grab.s.id)}"]${grab.txt ? "[data-txt]" : ":not([data-txt],[data-tr])"}`,
+        )) ||
+      (e.target as Element),
     pre = snapshot();
   const v = T.closest<SVGElement>("[data-v]"),
     m = T.closest<SVGElement>("[data-mid]"),
@@ -246,6 +254,12 @@ svg.addEventListener("pointerdown", (e) => {
   app.leg = null;
   /* 지도 끝에 걸려 밀려나 있던 범례는 보이는 자리에서부터 끈다 */
   if (s.t == "leg") app.map.legend.y = Math.round(legend()?.y ?? app.map.legend.y);
+  if (h.dataset.tr && app.sel.length == 1) {
+    app.drag = { ...D, t: "tr", pre, id: s.id };
+    draw();
+    drawPanel();
+    return;
+  }
   const txt = h.dataset.txt && app.sel.length == 1;
   app.drag = {
     ...D,
@@ -279,7 +293,8 @@ svg.addEventListener("pointermove", (e) => {
     return;
   }
   const dc = Math.hypot(e.clientX - drag.c[0], e.clientY - drag.c[1]);
-  if (!drag.moved && dc < 4) return;
+  /* 도구로 찍다가 손이 조금 떨려도 화면이 밀리지 않고 찍힌다 */
+  if (!drag.moved && dc < (drag.t == "tool" && app.tool != "area" ? 9 : 4)) return;
   if (!drag.moved) {
     drag.moved = true;
     if (drag.t == "ex" && drag.k == "stop") {
@@ -386,6 +401,11 @@ svg.addEventListener("pointermove", (e) => {
       }
       break;
     }
+    case "tr": {
+      const s = getItem({ t: "st", id: drag.id });
+      if (s) dragSlashes(s, p);
+      break;
+    }
     case "ex": {
       const e = getItem({ t: "ex", id: drag.id });
       if (e && drag.k != "stop") drag.k == "side" ? dragSide(e, p) : dragEnd(e, drag.k, p);
@@ -479,6 +499,18 @@ function pointerUp(e: PointerEvent) {
     scheduleSave();
     return;
   }
+  if (app.tool == "st" && !d.moved && d.t == "obj") {
+    /* 역 도구로 누른 역이 노선이 만나는 곳에 있으면 환승역으로 바꾼다 */
+    const s = onlySelected("st");
+    if (s && crossingOf(s)) {
+      commit();
+      linkCrossings([s]);
+      toast("환승역으로 바꿨어요");
+      refresh();
+      scheduleSave();
+      return;
+    }
+  }
   if (d.t == "ex" && !d.moved && d.k != "side") {
     const e = getItem({ t: "ex", id: d.id }),
       t = e && trackOf(e);
@@ -517,7 +549,7 @@ function pointerUp(e: PointerEvent) {
       } else drawOverlay();
       return;
     }
-    if (!d.moved || d.e.pointerType != "mouse") clickTool(toMap(e.clientX, e.clientY), e);
+    if (!d.moved || d.e.pointerType != "mouse") clickTool(d.moved ? toMap(e.clientX, e.clientY) : d.p, e);
     return;
   }
   if (!d.moved && d.t == "obj" && d.leg) {
@@ -571,6 +603,17 @@ function pointerUp(e: PointerEvent) {
 svg.addEventListener("pointerup", pointerUp);
 
 svg.addEventListener("pointercancel", pointerUp);
+
+/* 화면이 움직이면 놓일 자리도 커서를 따라 다시 잡고, 커서가 지도를 벗어나면 지운다 */
+svg.addEventListener("wheel", (e) => {
+  if (!app.drag && app.tool != "sel" && app.tool != "hand") hoverTool(e);
+});
+
+svg.addEventListener("pointerleave", () => {
+  if (!app.ghost || app.drag) return;
+  app.ghost = null;
+  drawOverlay();
+});
 
 /* 누를 때마다 다시 그려서 브라우저의 dblclick이 오지 않으므로 직접 센다 */
 let tap: { t: number; x: number; y: number } | null = null;

@@ -64,7 +64,7 @@ export const signSize = (l: Line) => Math.round(Math.max(36, Math.min(80, l.w * 
 export const signLine = (k: string) => (k.startsWith("n-") ? lineOf(k.slice(2)) : undefined);
 
 /** 동그라미 안에 쓸 말. 적어 두지 않았으면 이름에서 딴다: 2호선은 2, 경의중앙선은 경의 중앙. */
-export function signOf(l: Line) {
+export function signOf(l: Pick<Line, "ko" | "sign">) {
   if (l.sign) return l.sign;
   const n = /^(\d+)호선$/.exec(l.ko.trim());
   if (n) return n[1];

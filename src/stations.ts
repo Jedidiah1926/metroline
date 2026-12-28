@@ -3,11 +3,12 @@ import { REACH, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
 import { expressOn, mergeStops, trackOf } from "./express";
 import { crossingNear, hostsOf, project } from "./geometry";
 import { refresh } from "./panel";
-import { snapStation } from "./snap";
+import { snapStation, touch } from "./snap";
 import { app, commit, lineOf, onlySelected } from "./state";
 import { scheduleSave } from "./storage";
 import { boxOf, labelText, markerBox, placeName, stationBox } from "./text";
 import { toast } from "./toast";
+import { slashBoxes } from "./transfer";
 import { round1, roundVec } from "./util";
 
 export const NEW_NAME = "새 역";
@@ -22,7 +23,7 @@ export const linesAt = (p: Vec) => new Set(hostsOf(p, app.map, 4).map((h) => h.q
 
 /** 역을 놓을 자리. 노선이 만나는 곳이 가까우면 그곳에 붙는다. */
 export function snapStop(at: Vec, free?: boolean): Vec {
-  const p = free ? at : pull(at, 14 / app.view.k);
+  const p = free ? at : pull(at, touch(at));
   const c = free ? null : crossingNear(p, app.map, Math.max(9 / app.view.k, 12));
   return c ? roundVec(c) : snapStation(p, free);
 }
@@ -77,8 +78,9 @@ const markBox = (s: Station): Box => {
 export function tidyName(s: Station, keep?: boolean) {
   const boxes = [
     markBox(s),
+    ...slashBoxes(s),
     ...app.map.stations.flatMap((o) =>
-      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), stationBox(o) ?? []].flat(),
+      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), stationBox(o) ?? [], slashBoxes(o)].flat(),
     ),
     ...app.map.labels.flatMap((l) => boxOf(labelText(l)) ?? []),
   ];
@@ -204,6 +206,11 @@ function absorb(s: Station, rest: Station[]) {
   const named = s.ko == NEW_NAME && rest.find((o) => o.ko && o.ko != NEW_NAME);
   if (named) for (const k of ["ko", "en", "koSub", "enSub", "note"] as const) s[k] = named[k];
   s.ic = [...new Set([s, ...rest].flatMap((o) => o.ic || []))];
+  const tr = [s, ...rest].flatMap((o) => o.tr || []);
+  if (tr.length) {
+    s.td ??= rest.find((o) => o.td)?.td;
+    s.tr = tr.filter((t, i) => tr.findIndex((x) => x.t == t.t && x.c == t.c) == i);
+  }
   app.map.stations = app.map.stations.filter((o) => !rest.includes(o));
   mergeStops(
     rest.map((o) => o.id),

@@ -84,3 +84,4 @@ aside{border:0}header button:not(.icon){padding:0 9px}#stat{font-size:0}
 label.f input:not([type=range]):not([type=color]),label.f select{font-size:16px;height:42px}label.f textarea{font-size:16px}.b,.seg button{min-height:42px}
 }
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.tr{display:grid;grid-template-columns:44px 1fr auto;gap:6px;align-items:center;margin-top:8px}.tr input{width:100%;height:36px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);padding:0 9px}.tr input[type=color]{padding:3px}.dir button[aria-pressed=true]{outline:2px solid var(--ink)}
