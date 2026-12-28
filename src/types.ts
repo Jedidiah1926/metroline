@@ -8,6 +8,8 @@ export type Point = [x: number, y: number, radius?: number];
 export type SnapPoint = Point & {
   hit?: boolean;
   close?: boolean;
+  /** 옆으로 비켜 그린 노선에 붙었을 때, 저장할 자리에서 보이는 자리까지 */
+  o?: Vec;
   /** 다른 노선을 따라갈 때 그 사이의 꼭짓점 */
   via?: Point[];
 };
@@ -373,7 +375,7 @@ interface DragBase {
 export type Drag = DragBase &
   (
     | { t: "pan" | "tool"; rect?: boolean }
-    | { t: "vert"; g: Vec; q: string; i: number; tw: VertexRef[]; R: Rider[] }
+    | { t: "vert"; g: Vec; tip?: boolean; q: string; i: number; tw: VertexRef[]; R: Rider[] }
     | { t: "mid"; g: Vec; q: string; i: number }
     | {
         t: "seg";

@@ -1,5 +1,5 @@
 import type { Box, Line, MapPath, Point, Slab, Station, Vec } from "./types";
-import { REACH, hasDots, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
+import { REACH, hasDots, linesOf, markerPts, pull, seenLines, shownPaths, steady } from "./bundle";
 import { expressOn, mergeStops, trackOf } from "./express";
 import { crossingNear, hostsOf, project } from "./geometry";
 import { linkSegments, mergeLinks } from "./links";
@@ -26,8 +26,9 @@ export const linesAt = (p: Vec) => new Set(hostsOf(p, app.map, 4).map((h) => h.q
 /** 역을 놓을 자리. 노선이 만나는 곳이 가까우면 그곳에 붙는다. */
 export function snapStop(at: Vec, free?: boolean): Vec {
   const p = free ? at : pull(at, touch(at));
-  const c = free ? null : crossingNear(p, app.map, Math.max(9 / app.view.k, 12));
-  return c ? roundVec(c) : snapStation(p, free);
+  const tol = Math.max(9 / app.view.k, 12),
+    c = free || !seenLines(at, touch(at) + tol).length ? null : crossingNear(p, app.map, tol);
+  return c ? roundVec(c) : snapStation(at, free);
 }
 
 /* ---- 이름 자리 ---- */

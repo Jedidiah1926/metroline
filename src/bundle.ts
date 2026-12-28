@@ -319,10 +319,15 @@ function compute(): Layout {
     }
     return [...n.values()].some((x) => x.size < 2);
   };
+  const seated = new Set<number>();
   for (const s of [...hubs].sort((a, b) => Number(pulls(b)) - Number(pulls(a)))) {
     const c = seat(s, lay, run);
     if (!c) continue;
     lay.cells.set(s, c);
+    for (const h of touching(s)) {
+      const x = run.seg(h);
+      if (x) seated.add(find(index.get(x)!));
+    }
     /* 여기서 끝나는 선은 제 칸에서 끝난다 */
     for (const { l, p, from } of c.list)
       for (const q of lay.paths)
@@ -333,6 +338,7 @@ function compute(): Layout {
               ends.get(q)!.set(i, p);
             }
   }
+  branch();
   for (const q of lay.paths) {
     let s = spread(q, own, offset);
     const e = ends.get(q);
@@ -344,6 +350,76 @@ function compute(): Layout {
   }
   lay.paths = lay.paths.map((q) => lay.shown.get(q) || q);
   return lay;
+
+  /* 비켜 그린 노선에서 갈라져 나온 가지는, 방향을 지킨 채 보이는 바로 그 자리를 지나게 옮긴다 */
+  function branch() {
+    if (![...offset.values()].some((o) => Math.abs(o) > 0.05)) return;
+    const kin = new Map<string, MapPath[]>();
+    for (const q of lay.paths) kin.set(q.line!, [...(kin.get(q.line!) || []), q]);
+    /* 가지에서 또 갈라진 가지도 있다 */
+    for (let n = 0, more = true; more && n < 4; n++) {
+      more = false;
+      const seen = new Map<MapPath, MapPath>(),
+        shownNow = (q: MapPath) => {
+          if (!seen.has(q)) seen.set(q, spread(q, own, offset) || q);
+          return seen.get(q)!;
+        };
+      for (const q of lay.paths) {
+        if (q.closed) continue;
+        for (const i of [0, q.pts.length - 1]) {
+          const v = q.pts[i],
+            s = own.get(q)!.find((x) => (i ? x.j : x.i) == i);
+          if (!s || ends.get(q)?.has(i) || lay.at.get(q)?.has(s.i)) continue;
+          const g = find(index.get(s)!);
+          let t: Vec | null = null;
+          for (const o of kin.get(q.line!)!) {
+            if (o === q) continue;
+            const h = hostsOf([v[0], v[1]], { paths: [o] }, 1.3)[0];
+            if (!h || shownNow(o) === o) continue;
+            /* 끝끼리 맞닿은 선은 한 길로 이어진 것이다 */
+            if (!o.closed && [o.pts[0], o.pts.at(-1)!].some((e) => gap(e, v) < 1.2)) continue;
+            const x = place(o, shownNow(o), v, h);
+            if (gap(x, v) > 0.05) {
+              t = x;
+              break;
+            }
+          }
+          /* 다른 노선에서 시작하면, 역이 없는 한 뻗어 나가는 쪽에 보이는 노선에서 나온다 */
+          if (!t && !app.map.stations.some((x) => x.pts.some((p) => gap(p, v) < 4))) {
+            const out: Vec = i ? [-s.u[0], -s.u[1]] : s.u;
+            let most = 0.05;
+            for (const h of hostsOf([v[0], v[1]], { paths: lay.paths }, 1.3)) {
+              const o = h.q;
+              if (o.line == q.line || shownNow(o) === o) continue;
+              if (!o.closed && [o.pts[0], o.pts.at(-1)!].some((e) => gap(e, v) < 1.2)) continue;
+              const x = place(o, shownNow(o), v, h),
+                k = dot(sub(x, v), out);
+              if (k > most) {
+                most = k;
+                t = x;
+              }
+            }
+          }
+          if (!t) continue;
+          const d = dot(sub(t, v), right(s.u));
+          if (seated.has(g) || fixed.has(g)) continue;
+          /* 45°로 맞춘 가지는 통째로 옮겨 각도를 지키고, 아니면 끝만 옮긴다 */
+          if (octal(s.u)) run.pin(s, d);
+          if (!ends.has(q)) ends.set(q, new Map());
+          ends.get(q)!.set(i, [round1(t[0]), round1(t[1])]);
+          more = true;
+        }
+      }
+    }
+  }
+}
+
+const octal = ([x, y]: Vec) => Math.min(Math.abs(x), Math.abs(y), Math.abs(Math.abs(x) - Math.abs(y))) < 0.01;
+
+/* 원래 선 q의 v가, 비켜 그린 선 s에서는 어디인지 */
+function place(q: MapPath, s: MapPath, v: Point | Vec, h: Hit): Vec {
+  const k = q.pts.findIndex((p) => gap(p, v) < 1.2);
+  return k < 0 ? onCurve(s, [v[0], v[1]], h.i, h.j) : [s.pts[k][0], s.pts[k][1]];
 }
 
 /* 함께 달리는 조각마다 B가 A의 오른쪽(1)인지 왼쪽(-1)인지 */
@@ -405,6 +481,19 @@ interface Wedge {
   on: Set<string>;
   ord: string[];
 }
+/* 사람이 정한 순서에 나란한 노선들(mid, 길에 놓인 차례)을 맞춘다.
+   순서를 정한 뒤에 생긴 노선은 함께 달리는 노선 바로 옆에 앉혀, 다른 노선이 그 틈에 끼지 않게 한다 */
+function seated(ord: string[], mid: string[]): string[] {
+  const known = mid.filter((l) => ord.includes(l)),
+    out = ord.map((l) => (mid.includes(l) ? known.shift()! : l));
+  mid.forEach((l, i) => {
+    if (out.includes(l)) return;
+    const first = out.findIndex((o) => mid.includes(o));
+    out.splice(i ? out.indexOf(mid[i - 1]) + 1 : first < 0 ? out.length : first, 0, l);
+  });
+  return out;
+}
+
 function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: Wedge[]): Corridor {
   const long = S.reduce((a, b) => (b.len > a.len ? b : a)),
     v = visual(long.u),
@@ -449,13 +538,14 @@ function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: We
   const pos: number[] = [],
     extra: number[] = [];
   for (const { on, ord } of wedges) {
-    const at = [...slot]
-      .filter(([l]) => on.has(l))
-      .map(([, i]) => i)
-      .sort((a, b) => a - b);
+    const mid = [...slot].filter(([l]) => on.has(l)).sort((a, b) => a[1] - b[1]),
+      at = mid.map(([, i]) => i);
     let k = 0,
       e = 0;
-    for (const l of ord)
+    for (const l of seated(
+      ord,
+      mid.map(([l]) => l),
+    ))
       if (on.has(l)) {
         if (k && e) extra[at[k]] = Math.max(extra[at[k]] || 0, e);
         k++;
@@ -575,10 +665,18 @@ function seat(s: Station, lay: Layout, run: Runs): Seats | null {
     const mid = lines.filter((x) => x.main).sort((a, b) => where(a) - where(b)),
       rest = lines.filter((x) => !x.main).sort((a, b) => a.from - b.from);
     for (const x of mid) at.set(x, where(x));
-    order = chosen([...rest.filter((x) => x.from < -0.2), ...mid, ...rest.filter((x) => x.from >= -0.2)]);
     /* 나란한 노선끼리의 순서는 통로를 따르고, 사이에 낀 칸은 고르게 놓는다 */
-    let k = 0;
-    order = order.map((x) => (x.main ? mid[k++] : x));
+    const own = s.ord?.filter((id) => lines.some((x) => x.l.id == id)) ?? [],
+      ids = seated(
+        own,
+        mid.map((x) => x.l.id),
+      ),
+      late = rest.filter((x) => !own.includes(x.l.id));
+    order = [
+      ...late.filter((x) => x.from < -0.2),
+      ...ids.map((id) => lines.find((x) => x.l.id == id)!),
+      ...late.filter((x) => x.from >= -0.2),
+    ];
     const fix = order.flatMap((x, i) => (x.main ? [i] : []));
     fix.slice(1).forEach((j, n) => {
       const i = fix[n],
@@ -669,6 +767,7 @@ function spread(q: MapPath, own: Map<MapPath, Seg[]>, offset: Map<Seg, number>):
   let moved = false;
   /* 선의 끝이 같은 노선의 다른 선에 닿아 있으면 거기까지 이어 준다 */
   const join = (v: Point, s: Seg) => {
+    const found: Seg[] = [];
     for (const [o, T] of own)
       if (o !== q && o.line == q.line)
         for (const t of T) {
@@ -681,8 +780,20 @@ function spread(q: MapPath, own: Map<MapPath, Seg[]>, offset: Map<Seg, number>):
             Math.abs(cross(t.u, s.u)) > 0.1 &&
             (off(t) || off(s))
           )
-            return t;
+            found.push(t);
         }
+    /* 꺾인 모서리에 닿았으면, 비켜난 자리에서 정말로 만나는 쪽을 고른다 */
+    const lane = (t: Seg) => along(v, right(t.u), off(t)),
+      [a, b] = found,
+      m = a && b && a.q === b.q && intersect(lane(a), a.u, lane(b), b.u);
+    if (!m) return a;
+    return (
+      [a, b].find((t) => {
+        const x = intersect(lane(t), t.u, lane(s), s.u),
+          far = gap(t.a, v) > gap(t.b, v) ? t.a : t.b;
+        return x && dot(sub(x, m), sub(far, v)) > -0.1;
+      }) ?? a
+    );
   };
   const pts = q.pts.map((v, i): Point => {
     let A = S.find((s) => s.j == i),
@@ -731,6 +842,56 @@ export function pull(p: Vec, tol: number, sharp?: boolean): Vec {
   return q ? onCurve(q, [h.x, h.y], h.i, h.j) : p;
 }
 
+/** 화면에서 찾은 자리. d는 저장할 자리, o는 거기서 보이는 자리까지. */
+export interface Seen {
+  d: Vec;
+  o: Vec;
+  /** 보이는 자리까지의 거리 */
+  far: number;
+  /** 원래 선과, 그 위의 자리 */
+  h: Hit;
+  /** 화면에 보이는 선 */
+  s: MapPath;
+}
+
+/** 화면의 점 가까이에 보이는 꼭짓점. sharp이면 둥근 모서리는 뺀다. */
+export function seenVertex(p: Vec, tol: number, skip?: (q: MapPath, i: number) => boolean, sharp?: boolean) {
+  const L = layout();
+  let best: { far: number; d: Vec; o: Vec } | null = null;
+  for (const s of L.paths) {
+    const q = L.orig.get(s) || s;
+    s.pts.forEach((v, i) => {
+      const far = gap(v, p);
+      if (far >= (best?.far ?? tol) || skip?.(q, i) || (sharp && v[2] && corner(q.pts, i, q.closed))) return;
+      const d: Vec = [q.pts[i][0], q.pts[i][1]];
+      best = { far, d, o: sub(v, d) };
+    });
+  }
+  return best as { far: number; d: Vec; o: Vec } | null;
+}
+
+/** 화면의 점 가까이에 보이는 노선들, 가까운 것부터. */
+export function seenLines(p: Vec, tol: number): Seen[] {
+  const L = layout();
+  return hostsOf(p, L, tol).map((h) => {
+    const q = L.orig.get(h.q) || h.q,
+      d = onCurve(q, [h.x, h.y], h.i, h.j);
+    return { d, o: sub([h.x, h.y], d), far: h.d, h: { ...h, q }, s: h.q };
+  });
+}
+
+/** 저장된 자리 d가 화면의 점 near 쪽에서는 얼마나 비켜 보이는지. */
+export function driftAt(d: Vec, near: Vec): Vec {
+  const L = layout(),
+    P = hostsOf(d, app.map, 1).map((h) => place(h.q, L.shown.get(h.q) || h.q, d, h));
+  return P.length
+    ? sub(
+        P.reduce((a, b) => (gap(b, near) < gap(a, near) ? b : a)),
+        d,
+      )
+    : [0, 0];
+}
+
 /** 화면의 점에 가장 가까이 보이는 노선. */
 export const lineAt = (p: Vec, tol: number) => hostsOf(p, shownPaths(), tol)[0]?.q.line;
 
@@ -741,6 +902,18 @@ export function shiftOf(q: MapPath, i: number, j = i): Vec {
     (s[i][0] + s[j][0] - q.pts[i][0] - q.pts[j][0]) / 2,
     (s[i][1] + s[j][1] - q.pts[i][1] - q.pts[j][1]) / 2,
   ];
+}
+
+/** 혼자 달리는 선의 끝인지. 이런 끝은 다른 선에 붙어 있을 때만 비켜 보인다. */
+export function rooted(q: MapPath, i: number) {
+  const n = q.pts.length - 1;
+  return (
+    !q.closed &&
+    (!i || i == n) &&
+    !layout()
+      .at.get(q)
+      ?.has(i ? n - 1 : 0)
+  );
 }
 
 /** 그 꼭짓점에서 두 선이 함께 달리는지. */
