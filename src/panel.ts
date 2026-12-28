@@ -1,5 +1,15 @@
 import type { Align, Express, Line, Link, MapPath, Point, Rider, Station } from "./types";
-import { type Order, cellsOf, hasDots, linesOf, nearLines, ordersAt, ordersOf, together } from "./bundle";
+import {
+  type Order,
+  cellsOf,
+  hasDots,
+  linesOf,
+  mirrored,
+  nearLines,
+  ordersAt,
+  ordersOf,
+  together,
+} from "./bundle";
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
@@ -355,6 +365,7 @@ const ordersHtml = (O: Order[]) =>
 /* 역에 모인 노선의 순서. 바로 보이게 역 이름보다 앞에 둔다 */
 function stationOrder(s: Station) {
   const C = cellsOf(s);
+  if (mirrored(s)) C.reverse();
   return C.length > 1
     ? `<h3>칸 순서</h3>${orderRow("data-cell", C)}<p class="n">지도에서 역 곁의 색을 끌어 옮겨도 돼요. 나란히 달리는 노선은 함께 달리는 길에서도 자리가 바뀌어요.</p>`
     : ordersHtml(ordersAt(s));

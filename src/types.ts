@@ -393,6 +393,8 @@ export type Drag = DragBase &
     | {
         /** 환승역의 색을 끌어 순서를 바꾸는 중. x0, y는 첫 색의 자리, x는 끄는 색의 자리 */
         t: "order";
+        /** 칩을 뒤집어 늘어놓았는지 */
+        flip: boolean;
         i: number;
         ids: string[];
         now: string[];

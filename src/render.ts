@@ -6,6 +6,7 @@ import {
   arrowSpot,
   capDots,
   cellsOf,
+  mirrored,
   dotScale,
   markerPts,
   marksOf,
@@ -344,7 +345,9 @@ export function chipsAt(s: Station) {
     up = k.t - 33 * z,
     name = b ? b.y + b.h / 2 : Infinity,
     y = name >= (k.t + k.b) / 2 - 1 && up - 20 * z > app.view.y ? up : k.b + 33 * z;
-  return { ids: L.map((l) => l.id), x0: (k.l + k.r) / 2 - ((L.length - 1) / 2) * CHIP * z, y };
+  const flip = mirrored(s),
+    ids = L.map((l) => l.id);
+  return { ids: flip ? ids.reverse() : ids, flip, x0: (k.l + k.r) / 2 - ((L.length - 1) / 2) * CHIP * z, y };
 }
 
 /* 끌어서 순서를 바꾸는 색 칩들 */

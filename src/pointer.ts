@@ -410,7 +410,7 @@ svg.addEventListener("pointermove", (e) => {
       drag.x = x;
       if (now.join("\n") != drag.now.join("\n")) {
         drag.now = now;
-        setOrder(onlySelected("st")!, now);
+        setOrder(onlySelected("st")!, drag.flip ? [...now].reverse() : now);
       }
       break;
     }
@@ -537,7 +537,7 @@ function pointerUp(e: PointerEvent) {
     if (!d.moved && s && d.ids.length == 2) {
       /* 둘뿐이면 누르기만 해도 바뀐다 */
       commit();
-      setOrder(s, [...d.ids].reverse());
+      setOrder(s, d.flip ? d.ids : [...d.ids].reverse());
       tidyMoved(d.was);
     } else if (d.moved) tidyMoved(d.was);
     else toast("색을 끌어서 원하는 자리에 놓으세요");
