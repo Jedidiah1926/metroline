@@ -1,4 +1,5 @@
 import type { MapPath, Point, Vec, VertexRef } from "./types";
+import { hasDots } from "./bundle";
 import { hostsOf } from "./geometry";
 import { addVertex, ride, riders, twins } from "./riders";
 import { app, commit, pathOf } from "./state";
@@ -67,7 +68,7 @@ const isHeld = (p: Point | Vec, q: MapPath, mate = (_: MapPath) => false) =>
       s.pts.some((v) => gap(v, p) < 4) &&
       (s.pts.length > 1 ||
         !!s.join?.length ||
-        hostsOf(p, app.map, s.mk == "cap" ? 4 : 1.3).some((h) => h.q.line != q.line && !mate(h.q))),
+        hostsOf(p, app.map, hasDots(s) ? 4 : 1.3).some((h) => h.q.line != q.line && !mate(h.q))),
   );
 
 /**

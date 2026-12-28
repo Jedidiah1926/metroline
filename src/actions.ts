@@ -1,4 +1,4 @@
-import type { Icon, Label, Layer, Selection, Station, Tab } from "./types";
+import type { Icon, Label, Layer, Link, LinkStyle, Selection, Station, Tab } from "./types";
 import { alignCorners, unbend } from "./align";
 import { $ } from "./dom";
 import { duplicate, order, removeSelected, split } from "./edit";
@@ -7,12 +7,14 @@ import { addExpress, flipSide, labelExpress, reverseExpress, setStops } from "./
 import { ICONS, iconNote, isBuiltin, readLogo } from "./icons";
 import { drawPanel, drawToolStrip, refresh } from "./panel";
 import { cutPath, signEnds, toCircle } from "./shape";
-import { addItem, items, moveItem, setNote, tidyLegend } from "./legend";
+import { addItem, addSamples, items, moveItem, setNote, tidyLegend } from "./legend";
+import { connect, restyle, startLink } from "./links";
 import { closePop, openPop } from "./popup";
 import { app, commit, getItem, locked, onlySelected, stepHistory, visible } from "./state";
 import { linkSelected, makeTransfer, merge, spots, tidyMoved, tidyName, tidyNames } from "./stations";
 import { scheduleSave } from "./storage";
-import { boxOf, labelText, placeName, stationText } from "./text";
+import { boxOf, labelText, placeName, stationText, tilt } from "./text";
+import { dropThru, flipThru } from "./thru";
 import { toast } from "./toast";
 import { dropTransfer, turnSlashes } from "./transfer";
 import { finishDraft, newLine, setTool, waterCol } from "./tools";
@@ -23,6 +25,18 @@ function paint(color: string) {
   if (!p) return;
   commit();
   p.color = color;
+  refresh();
+  scheduleSave();
+}
+
+/* 속 점선의 굵기와 진하기. 비우면 처음 모습 */
+function dashLook(iw?: number, io?: number) {
+  const l = onlySelected("line");
+  if (!l) return;
+  commit();
+  delete l.iw;
+  delete l.io;
+  if (iw) Object.assign(l, { iw, io });
   refresh();
   scheduleSave();
 }
@@ -146,7 +160,22 @@ const ACTIONS: Record<string, () => void> = {
     app.gather = true;
     refresh();
   },
+  linkbar: () => startLink("bar"),
+  linkdot: () => startLink("dot"),
+  linksolid: () => startLink("solid"),
+  joinsolid: () => connect(app.sel[0]?.id, app.sel[1]?.id, "solid"),
+  legkey: addSamples,
+  flipthru: flipThru,
+  inthin: () => dashLook(25, 100),
+  insoft: () => dashLook(),
+  joinbar: () => connect(app.sel[0]?.id, app.sel[1]?.id, "bar"),
+  joindot: () => connect(app.sel[0]?.id, app.sel[1]?.id, "dot"),
   ungather() {
+    if (app.linking) {
+      app.linking = null;
+      refresh();
+      return;
+    }
     app.gather = false;
     app.sel = app.sel.slice(0, 1);
     refresh();
@@ -270,17 +299,28 @@ document.addEventListener("click", (e) => {
         x = boxOf("pts" in o ? stationText(o) : labelText(o));
       if (x) {
         const f = (a: string) => (a == "start" ? 0 : a == "end" ? x.w : x.w / 2),
-          d = Math.round(f(v) - f(o.al));
-        if ("pts" in o) o.dx += d;
-        else o.x += d;
+          d = Math.round(f(v) - f(o.al)),
+          /* 기울인 글자는 글자 방향으로 옮긴다 */
+          t = ((o.rot ?? 0) * Math.PI) / 180,
+          mx = Math.round(d * Math.cos(t)),
+          my = Math.round(d * Math.sin(t));
+        if ("pts" in o) {
+          o.dx += mx;
+          o.dy += my;
+        } else {
+          o.x += mx;
+          o.y += my;
+        }
       }
     }
-    if (k == "mk" && v != "cap" && "pts" in item && item.pts.length > 1) item.pts = [item.pts[0]];
+    if (k == "mk" && v != "cap" && v != "bar" && "pts" in item && item.pts.length > 1)
+      item.pts = [item.pts[0]];
     if (k == "kind" && isBuiltin(v)) {
       const o = item as Icon;
       if (!isBuiltin(o.kind) || o.color == ICONS[o.kind][1]) o.color = ICONS[v][1];
     }
-    (item as unknown as Record<string, unknown>)[k] = v;
+    if (k == "k" && "a" in item && "b" in item) restyle(item as Link, v as LinkStyle);
+    else (item as unknown as Record<string, unknown>)[k] = v;
     /* 표시가 커져 이름을 가리면 비켜 놓는다 */
     if (k == "mk" && v != "dot") tidyName(item as Station, true);
     refresh();
@@ -331,6 +371,16 @@ document.addEventListener("click", (e) => {
     scheduleSave();
     return;
   }
+  if ((b = q("[data-tilt]"))) {
+    const S = app.sel.flatMap((s) => (s.t == "st" ? (getItem(s) ?? []) : []));
+    if (!S.length) return;
+    commit();
+    for (const s of S) tilt(s, +b.dataset.tilt!);
+    refresh();
+    scheduleSave();
+    return;
+  }
+  if ((b = q("[data-rmthru]"))) return dropThru(b.dataset.rmthru!);
   if ((b = q("[data-place]"))) {
     const s = onlySelected("st");
     if (!s) return;
@@ -350,6 +400,16 @@ document.addEventListener("click", (e) => {
     app.map.lines.splice(i + d, 0, x);
     refresh();
     scheduleSave();
+    return;
+  }
+  if ((b = q("[data-link]"))) {
+    app.sel = [{ t: "lk", id: b.dataset.link! }];
+    refresh();
+    return;
+  }
+  if ((b = q("[data-st]"))) {
+    app.sel = [{ t: "st", id: b.dataset.st! }];
+    refresh();
     return;
   }
   if ((b = q("[data-ex]"))) {

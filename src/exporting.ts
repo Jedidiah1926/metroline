@@ -1,4 +1,4 @@
-import type { ClaudeDownloads, TextRun } from "./types";
+import type { ClaudeDownloads, TextRun, Turn } from "./types";
 import { legend } from "./legend";
 import { allTexts, mapSvg } from "./render";
 import { app } from "./state";
@@ -24,6 +24,12 @@ export async function renderPng(k: number): Promise<Blob> {
       i.onerror = no;
       i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgWrap(s, k));
     });
+  const lean = (r?: Turn) => {
+    if (!r) return;
+    x.translate(r.x, r.y);
+    x.rotate((r.a * Math.PI) / 180);
+    x.translate(-r.x, -r.y);
+  };
   const tx = (T: TextRun[]) => {
     x.save();
     x.scale(k, k);
@@ -33,10 +39,12 @@ export async function renderPng(k: number): Promise<Blob> {
       x.textAlign = t.a == "middle" ? "center" : t.a == "end" ? "right" : "left";
       if ("letterSpacing" in x) x.letterSpacing = -t.s * 0.02 + "px";
       x.save();
-      if (t.rot) {
-        x.translate(t.rot.x, t.rot.y);
-        x.rotate((t.rot.a * Math.PI) / 180);
-        x.translate(-t.rot.x, -t.rot.y);
+      lean(t.rot);
+      if (t.o) {
+        x.strokeStyle = t.o;
+        x.lineWidth = t.s * 0.22;
+        x.lineJoin = "round";
+        x.strokeText(t.t, t.x, t.y);
       }
       x.fillText(t.t, t.x, t.y);
       x.restore();
@@ -60,7 +68,11 @@ export async function renderPng(k: number): Promise<Blob> {
       i.src = l.src;
       await i.decode();
       x.imageSmoothingQuality = "high";
-      x.drawImage(i, l.x * k, l.y * k, l.w * k, l.h * k);
+      x.save();
+      x.scale(k, k);
+      lean(l.rot);
+      x.drawImage(i, l.x, l.y, l.w, l.h);
+      x.restore();
     }
   };
   const T = allTexts(),

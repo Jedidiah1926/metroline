@@ -122,8 +122,11 @@ function touching(s: Station): Hit[] {
   return H;
 }
 
+/** 노선마다 색 점을 넣는 표시인지. 캡슐과 이음 고리가 그렇다. */
+export const hasDots = (s: Station) => s.mk == "cap" || s.mk == "bar";
+
 /* 점 하나로 된 환승 캡슐 */
-const isHub = (s: Station) => s.mk == "cap" && s.pts.length == 1;
+const isHub = (s: Station) => hasDots(s) && s.pts.length == 1;
 
 function keyOf(old?: unknown[]): unknown[] | null {
   const k: unknown[] = [];
@@ -763,6 +766,7 @@ const parallel = (a: number, b: number) => Math.abs(Math.sin(a - b)) < 0.2;
 function spotsAt(p: Point | Vec, skip: string[] = []): Spot[] {
   const by = new Map<string, Hit[]>();
   for (const h of hostsOf(p, app.map, 4)) by.set(h.q.line!, [...(by.get(h.q.line!) || []), h]);
+  if (!by.size) return [];
   const all = app.map.lines.flatMap((l): Spot[] => {
       const H = by.get(l.id);
       if (!H) return [];
@@ -811,6 +815,8 @@ function meeting(S: Spot[], p: Vec): Vec {
 }
 
 export interface Dot {
+  /** 노선 하나만 나타내는 점이면 그 노선 */
+  l?: Line;
   p: Vec;
   c: string[];
   r: number;
@@ -850,15 +856,35 @@ function straighten(D: Dot[]): Dot[] {
 }
 
 function findDots(s: Station): Dot[] {
-  const D = s.pts.length > 1 ? straighten(dotsOn(s)) : dotsOn(s);
-  if (!s.join || !isHub(s) || layout().cells.has(s)) return D;
+  const D = s.pts.length > 1 && s.mk == "cap" ? straighten(dotsOn(s)) : dotsOn(s);
+  if (!isHub(s) || layout().cells.has(s)) return D;
+  if (!s.join) return sitBy(D, s.ord);
   /* 칸을 맞출 수 없는 둥근 모서리에서는 옆 노선이 있는 데까지 캡슐을 늘인다 */
   for (const h of touching(s))
     if (h.d > 4 && !s.skip?.includes(h.q.line!) && D.every((d) => d.c[0] != lineOf(h.q.line)!.color)) {
       const n = hostsOf([h.x, h.y], { paths: [shownPath(h.q)] }, 1e4)[0];
-      D.push({ p: [round1(n.x), round1(n.y)], c: [lineOf(h.q.line)!.color], r: D[0].r, i: 0 });
+      D.push({
+        p: [round1(n.x), round1(n.y)],
+        c: [lineOf(h.q.line)!.color],
+        l: lineOf(h.q.line),
+        r: D[0].r,
+        i: 0,
+      });
     }
-  return D.sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1]);
+  return sitBy(
+    D.sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1]),
+    s.ord,
+  );
+}
+
+/* 자리는 그대로 두고, 사람이 정한 순서대로 노선을 앉힌다. 나중에 생긴 노선은 제자리에 둔다 */
+function sitBy(D: Dot[], ord?: string[]): Dot[] {
+  const rank = (d: Dot) => (d.l && ord ? ord.indexOf(d.l.id) : -1),
+    next = D.filter((d) => rank(d) >= 0).sort((a, b) => rank(a) - rank(b));
+  return D.map((d) => {
+    const x = rank(d) < 0 ? d : next.shift()!;
+    return { ...d, c: x.c, l: x.l };
+  });
 }
 
 function dotsOn(s: Station): Dot[] {
@@ -871,9 +897,9 @@ function dotsOn(s: Station): Dot[] {
       /* 옆 점이 이미 보여 주는 노선은 뺀다 */
       rest = on[i].filter((x) => !on.some((o, j) => j != i && o.length == 1 && o[0].l == x.l)),
       S = rest.length ? rest : on[i],
-      one = (x: Spot, at = x.p, r = 9 * z): Dot => ({ p: at, c: [x.l.color], r, i });
+      one = (x: Spot, at = x.p, r = 9 * z): Dot => ({ p: at, c: [x.l.color], l: x.l, r, i });
     const seats = s.pts.length == 1 && layout().cells.get(s);
-    if (seats) return seats.list.map(({ l, p, r }) => ({ p, c: [l.color], r, i }));
+    if (seats) return seats.list.map(({ l, p, r }) => ({ p, c: [l.color], l, r, i }));
     if (S.length < 2) return S.length ? [one(S[0])] : [{ p, c: [], r: 9 * z, i }];
     const main = sideBySide(S);
     if (main) {
@@ -934,7 +960,7 @@ function findMarks(s: Station): Mark[] {
 }
 
 /** 역 표시를 이루는 점들. */
-export const markerPts = (s: Station): Vec[] => (s.mk == "cap" ? capDots(s) : marksOf(s)).map((m) => m.p);
+export const markerPts = (s: Station): Vec[] => (hasDots(s) ? capDots(s) : marksOf(s)).map((m) => m.p);
 
 /** 작은 점의 배율. 굵기 13인 선에서 1이고, 선이 얇으면 점도 작아진다. */
 export const dotScale = (l?: Line) => (l ? l.w / 13 : 1);
@@ -991,17 +1017,29 @@ export function ordersAt(s: Station): Order[] {
 }
 
 /** 환승 캡슐에서 순서를 정할 수 있는 노선들. 왼쪽·위부터. */
-export const cellsOf = (s: Station): Line[] =>
-  s.mk != "cap"
-    ? []
-    : (layout()
-        .cells.get(s)
-        ?.list.map((x) => x.l) ??
-      ordersAt(s)[0]?.lines ??
-      []);
+export function cellsOf(s: Station): Line[] {
+  if (!hasDots(s)) return [];
+  /* 역에 보이는 점과 늘 같아야 한다 */
+  if (isHub(s)) return capDots(s).flatMap((d) => d.l ?? []);
+  /* 점을 하나씩 놓은 캡슐은 나란한 노선이 전부일 때만 순서를 바꿀 수 있다. 다른 점은 직접 끈다 */
+  const L = ordersAt(s)[0]?.lines ?? [];
+  return linesOf(s).every((l) => L.includes(l)) ? L : [];
+}
+
+/** 비스듬한 캡슐이라 cellsOf의 순서가 화면에서는 오른쪽부터인지. 옆으로 늘어놓은 칩은 이때 뒤집어야 점과 맞는다. */
+export function mirrored(s: Station): boolean {
+  const L = cellsOf(s),
+    D = capDots(s),
+    x = (l?: Line) => D.find((d) => d.l && d.l === l)?.p[0] ?? 0;
+  return L.length > 1 && x(L[0]) > x(L.at(-1)) + 1;
+}
 
 /** 역의 칸을 ids 순서로 놓는다. 나란히 달리는 노선은 함께 달리는 길에서도 자리를 바꾼다. */
 export function setOrder(s: Station, ids: string[]) {
+  const was = cellsOf(s).map((l) => l.id),
+    /* 칸을 맞출 수 없는 역에서는 이번에 자리가 바뀐 노선끼리만 길에서도 바꾼다 */
+    loose = isHub(s) && !layout().cells.has(s),
+    turned = (a: string, b: string) => !loose || was.indexOf(a) < was.indexOf(b);
   if (isHub(s)) s.ord = [...ids];
   for (let n = ids.length ** 2; n > 0; n--) {
     const c = layout().cells.get(s),
@@ -1010,7 +1048,9 @@ export function setOrder(s: Station, ids: string[]) {
       on = c ? c.main : (o?.lines.map((l) => l.id) ?? []);
     if (!road) return;
     const L = road.lines.map((l) => l.id).filter((l) => on.includes(l) && ids.includes(l)),
-      i = L.findIndex((l, k) => k + 1 < L.length && ids.indexOf(l) > ids.indexOf(L[k + 1]));
+      i = L.findIndex(
+        (l, k) => k + 1 < L.length && ids.indexOf(l) > ids.indexOf(L[k + 1]) && turned(l, L[k + 1]),
+      );
     if (i < 0) return;
     swapLines(layout().corridors.indexOf(road), L[i], L[i + 1]);
   }

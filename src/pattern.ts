@@ -1,7 +1,7 @@
 import type { Line, MapPath, Vec } from "./types";
 import { shownPath } from "./bundle";
 import { corner, hostsOf, pathData, segsOf } from "./geometry";
-import { lineSvg, underWork, wipSvg } from "./icons";
+import { inlay, inlayWidth, lineSvg, underWork, wipSvg } from "./icons";
 import { round1, round2 } from "./util";
 
 /*
@@ -110,14 +110,18 @@ export function lineSvgs(l: Line, paths: MapPath[]): string {
 
 function bodies(l: Line, paths: MapPath[]): string {
   const S = paths.map(shownPath),
-    plain = (q: MapPath) => lineSvg(pathData(q.pts, q.closed), l.color, l.w, l.sty);
-  if (l.sty == "twin" && S.length > 1) {
+    plain = (q: MapPath) => lineSvg(pathData(q.pts, q.closed), l, l.w);
+  if ((l.sty == "twin" || l.sty == "pale") && S.length > 1) {
     /* 테두리를 모두 그린 뒤에 속을 비워야 갈라지는 곳이 막히지 않는다 */
     const T = S.map((q) => plain(q).split(/(?<=\/>)/));
     return T.map((t) => t[0]).join("") + T.map((t) => t[1]).join("");
   }
-  if ((l.sty != "rail" && l.sty != "dash") || S.length < 2) return S.map(plain).join("");
-  const rail = l.sty == "rail",
+  if ((l.sty != "rail" && l.sty != "dash" && l.sty != "inlay") || (S.length < 2 && l.sty != "inlay"))
+    return S.map(plain).join("");
+  const soft = l.sty == "inlay",
+    rail = l.sty == "rail" || soft,
+    /* 토막 하나와 빈 곳 하나를 더한 길이 */
+    pitch = l.w * (soft ? 6 : 3.2),
     w = l.w,
     P = S.map(partsOf);
   let under = "",
@@ -155,14 +159,14 @@ function bodies(l: Line, paths: MapPath[]): string {
         if (m < n) hide.push(s);
       }
     });
-    if (!cuts.length && !hide.length) {
+    if (!soft && !cuts.length && !hide.length) {
       const [a, b = ""] = plain(q).split(/(?<=\/>)/);
       under += a;
       over += b;
       return;
     }
     const at = [...cuts, 0, total].sort((a, b) => a - b).filter((v, i, A) => !i || v - A[i - 1] > NEAR),
-      joint = (v: number) => q.closed || cuts.some((c) => Math.abs(c - v) <= NEAR);
+      joint = (v: number) => soft || q.closed || cuts.some((c) => Math.abs(c - v) <= NEAR);
     at[at.length - 1] = total;
     /* 칠하는 토막들. 철도 무늬는 흰 토막, 점선은 노선 색 토막 */
     const on: Span[] = [],
@@ -188,7 +192,7 @@ function bodies(l: Line, paths: MapPath[]): string {
       if (rail) {
         /* 갈라지는 쪽은 바탕 반 토막으로, 혼자 끝나는 쪽은 흰 토막으로 */
         const free = Number(!joint(a)) + Number(!joint(b)),
-          k = Math.max(1, Math.round(len / (w * 3.2) + free / 4)),
+          k = Math.max(1, Math.round(len / pitch + free / 4)),
           step = len / (k - free / 4),
           lead = joint(a) ? step / 4 : 0;
         if (len < w * 1.6) return;
@@ -226,7 +230,14 @@ function bodies(l: Line, paths: MapPath[]): string {
         .join(""),
       base = `<path d="${d}" fill="none" stroke-linejoin="round" stroke="${l.color}" stroke-width="${w}"`;
     under += caps + base + (rail ? "/>" : ` stroke-dasharray="${dashes}"/>`);
-    if (rail && on.length)
+    if (soft) {
+      /* 둥근 끝만큼 토막을 줄인다. 길이가 0인 토막도 점으로 보이므로 첫 토막부터 시작한다 */
+      const r = (w * inlayWidth(l)) / 2,
+        S = on.filter(([a, b]) => b - a > r * 2.2),
+        D = S.flatMap(([a, b], i) => [b - a - r * 2, (S[i + 1]?.[0] ?? total * 2 + a) - b + r * 2]);
+      if (D.length)
+        over += inlay(l, d, w, D.map(round2).join(" "), ` stroke-dashoffset="${round2(-S[0][0] - r)}"`);
+    } else if (rail && on.length)
       over += `<path d="${d}" fill="none" stroke-linejoin="round" stroke="#fff" stroke-width="${w * 0.56}" stroke-dasharray="${dashes}"/>`;
   });
   return under + over;

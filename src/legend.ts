@@ -1,8 +1,10 @@
 import type { Box, Express, IconNote, LegendMark, Line, TextRun, Vec } from "./types";
 import {
+  type LineLook,
   iconNote,
   iconRatio,
   iconSvg,
+  isAuto,
   isBuiltin,
   ICONS,
   lineSvg,
@@ -16,6 +18,7 @@ import { refresh } from "./panel";
 import { app, commit, onlySelected, visible } from "./state";
 import { scheduleSave } from "./storage";
 import { boxOf } from "./text";
+import { toast } from "./toast";
 import { clone, round1, uid } from "./util";
 
 /** 직접 넣은 항목의 글자 앞에 놓을 그림. */
@@ -23,6 +26,8 @@ export const SYMBOLS: [string, string][] = [
   ["", "글자만"],
   ["hub", "환승역"],
   ["dot", "작은 역"],
+  ["stop", "노선 위의 역"],
+  ["cross", "두 노선의 환승역"],
   ["bar", "선"],
   ["box", "네모"],
 ];
@@ -130,10 +135,8 @@ export function legend(): LegendView | null {
         return x + (boxOf(r)?.w ?? 0);
       },
       m = y + (g.row ? dy / 2 : 36) * s,
-      line = (d: string, l: Pick<Line, "wip" | "color" | "sty">, w: number) =>
-        l.wip
-          ? wipSvg(d, l.color, w)
-          : lineSvg(d, l.color, w, l.sty).replaceAll(' stroke-linecap="round"', "");
+      line = (d: string, l: LineLook & Pick<Line, "wip">, w: number) =>
+        l.wip ? wipSvg(d, l.color, w) : lineSvg(d, l, w).replaceAll(' stroke-linecap="round"', "");
     const l = e.l;
     if (l && g.row) {
       const x = x0 + 40 * s;
@@ -171,19 +174,46 @@ export function legend(): LegendView | null {
           dot(mid - 10 * s, 8.5) +
           dot(mid + 10 * s, 8.5);
       if (sym == "dot") o += dot(mid, 11, `fill="#fff" stroke="${v.color}" stroke-width="${round1(5 * s)}"`);
+      if (sym == "stop" || sym == "cross") {
+        /* 짧게 자른 노선 위에 역을 얹은 견본 */
+        const x = g.row ? x0 + 95 * s : mid,
+          half = (g.row ? 50 : 24) * s,
+          bar = (y: number, c: string, w: number) =>
+            `<path d="M${round1(x - half)} ${round1(y)}h${round1(half * 2)}" stroke="${c}" stroke-width="${round1(w * s)}" stroke-linecap="round"/>`,
+          spot = (y: number, r: number, c: string) =>
+            `<circle cx="${round1(x)}" cy="${round1(y)}" r="${round1(r * s)}" fill="${c}"/>`;
+        if (sym == "stop") o += bar(m, v.color, 13) + spot(m, 5.2, "#fff");
+        else {
+          const c = app.map.lines.find((l) => l.color != v.color)?.color ?? "#16A79D",
+            d = 10 * s;
+          o +=
+            bar(m - d, v.color, 11) +
+            bar(m + d, c, 11) +
+            `<rect x="${round1(x - 11 * s)}" y="${round1(m - 21 * s)}" width="${round1(22 * s)}" height="${round1(42 * s)}" rx="${round1(11 * s)}" fill="#fff" stroke="#000" stroke-width="${round1(4.5 * s)}"/>` +
+            spot(m - d, 4.6, v.color) +
+            spot(m + d, 4.6, c);
+        }
+      }
       if (sym == "bar" && g.row) o += line(`M${x0 + 40 * s} ${m}h${110 * s}`, v, 16 * s);
       else if (sym == "bar") o += line(`M${mid} ${y}v${72 * s}`, v, 18 * s);
       if (sym == "box")
         o += `<rect x="${round1(mid - 21 * s)}" y="${round1(m - 16 * s)}" width="${round1(42 * s)}" height="${round1(32 * s)}" fill="${v.color}" stroke="#00000033" stroke-width="${round1(2 * s)}"/>`;
-      return name(x0 + (g.row ? 166 : 74) * s);
+      return name(x0 + (g.row ? 166 : sym == "stop" || sym == "cross" ? 78 : 74) * s);
     }
     /* 가로로 긴 로고는 조금 줄이고, 그 줄의 글자만 옆으로 민다 */
     const k = v ? v.sym : e.icon!.k,
       tint = v ? v.color : e.icon!.c,
       r = iconRatio(k);
     if (g.row) {
-      const wip = k == "wip";
-      o += iconSvg(k, x0 + (wip ? 95 : 84) * s, m, (wip ? 110 : Math.min(40, 130 / r)) * s, tint);
+      const wip = k == "wip",
+        auto = isAuto(k);
+      o += iconSvg(
+        k,
+        x0 + (auto ? 95 : 84) * s,
+        m,
+        (wip ? 110 : auto ? 80 : Math.min(40, 130 / r)) * s,
+        tint,
+      );
       return name(x0 + 166 * s);
     }
     const z = Math.min(44, 132 / r),
@@ -225,7 +255,7 @@ export function legend(): LegendView | null {
   w = Math.max(w, g.w);
   const b = g.bw ?? 8;
   o =
-    `<rect x="${g.x + (b / 2) * s}" y="${y0 + (b / 2) * s}" width="${w - b * s}" height="${h - b * s}" fill="${g.bg || "#fff"}"${b ? ` stroke="${g.bd || "#000"}" stroke-width="${b * s}"` : ""}/>` +
+    `<rect x="${g.x + (b / 2) * s}" y="${y0 + (b / 2) * s}" width="${w - b * s}" height="${h - b * s}"${g.r ? ` rx="${round1(g.r * s)}"` : ""} fill="${g.bg || "#fff"}"${b ? ` stroke="${g.bd || "#000"}" stroke-width="${b * s}"` : ""}/>` +
     o;
   return { o, T, cells, x: g.x, y: y0, w, h };
 }
@@ -368,6 +398,29 @@ export function addItem(sym: string) {
   setNote(id, { ko: sym ? name : "새 글자" });
   g.on = true;
   app.leg = id;
+  done();
+}
+
+/** 역 모양이 무엇을 뜻하는지 알려 주는 견본을 넣는다. 이미 있는 것은 두고 없는 것만 더한다. */
+export function addSamples() {
+  const g = app.map.legend,
+    S = app.map.stations,
+    color = app.map.lines[0]?.color ?? "#D52B2B",
+    want = [
+      ["stop", "일반역", "Station"],
+      ...(S.some((s) => s.mk != "dot") ? [["cross", "환승역", "Transfer Station"]] : []),
+    ].filter(([sym]) => !g.add?.some((x) => x.sym == sym));
+  if (!want.length) {
+    toast("이미 들어 있어요");
+    return;
+  }
+  commit();
+  for (const [sym, ko, en] of want) {
+    const id = "x-" + uid();
+    g.add = [...(g.add || []), { id, sym, color }];
+    setNote(id, { ko, en });
+  }
+  g.on = true;
   done();
 }
 

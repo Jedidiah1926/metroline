@@ -239,7 +239,7 @@ function bestSide(q: MapPath): number {
       let far = w * 0.5 + 9;
       for (const { s, p, n } of S) {
         const c: Vec = [p[0] - n[0] * (w * 0.5 + 14), p[1] - n[1] * (w * 0.5 + 14)],
-          half = s.mk == "dot" ? 7 : (s.mk == "cap" ? 17.5 : 13) * scaleOf(s);
+          half = s.mk == "dot" ? 7 : (s.mk == "cap" ? 17.5 : 13.5) * scaleOf(s);
         for (const m of markerPts(s)) far = Math.max(far, (m[0] - c[0]) * n[0] + (m[1] - c[1]) * n[1] + half);
       }
       const off = Math.round(Math.min(far + 8, w * 0.5 + 40)) * g;

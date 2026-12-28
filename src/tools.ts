@@ -24,7 +24,7 @@ import { snapDraw, snapStation } from "./snap";
 import { NEW_NAME, crossingOf, linesAt, linkCrossings, linkPath, snapStop, tidyName } from "./stations";
 import { app, commit, lineOf, locked, pathOf, visible } from "./state";
 import { scheduleSave } from "./storage";
-import { markerBox, stationBox } from "./text";
+import { inSlab, markerBox, nameSlab } from "./text";
 import { toast } from "./toast";
 import { PALETTE, clone, point, uid } from "./util";
 import { toMap } from "./view";
@@ -84,6 +84,7 @@ export function setTool(t: Tool) {
   finishDraft(true);
   app.tool = t;
   app.gather = false;
+  app.linking = null;
   app.ghost = null;
   if (t != "sel") {
     const L = TOOL_LAYER[t];
@@ -126,8 +127,8 @@ export function grabAt(p: Vec): { s: Station; txt: boolean } | null {
   if (hostsOf(p, shownPaths(), 80).some((h) => h.d <= (lineOf(h.q.line)?.w ?? 13) / 2 + 3 / app.view.k))
     return null;
   const on = [...app.map.stations].reverse().find((s) => {
-    const b = stationBox(s);
-    return b && p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h;
+    const b = nameSlab(s);
+    return b && inSlab(p, b);
   });
   return on ? { s: on, txt: true } : null;
 }

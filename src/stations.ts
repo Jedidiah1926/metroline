@@ -1,12 +1,14 @@
-import type { Box, Line, MapPath, Point, Station, Vec } from "./types";
-import { REACH, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
+import type { Box, Line, MapPath, Point, Slab, Station, Vec } from "./types";
+import { REACH, hasDots, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
 import { expressOn, mergeStops, trackOf } from "./express";
 import { crossingNear, hostsOf, project } from "./geometry";
+import { linkSegments, mergeLinks } from "./links";
 import { refresh } from "./panel";
 import { snapStation, touch } from "./snap";
-import { app, commit, lineOf, onlySelected } from "./state";
+import { app, commit, onlySelected } from "./state";
 import { scheduleSave } from "./storage";
-import { boxOf, labelText, markerBox, placeName, stationBox } from "./text";
+import { inSlab, labelSlab, markerBox, nameSlab, placeName, spin, stationBox } from "./text";
+import { halfWidth } from "./thru";
 import { toast } from "./toast";
 import { slashBoxes } from "./transfer";
 import { round1, roundVec } from "./util";
@@ -31,11 +33,12 @@ export function snapStop(at: Vec, free?: boolean): Vec {
 /* ---- 이름 자리 ---- */
 
 /** 이름이 노선이나 다른 글자를 얼마나 가리는지. 0이면 겹치지 않는다. */
-function clutter(s: Station, others: Box[]) {
-  const b = stationBox(s);
-  if (!b) return 0;
-  const nx = Math.max(2, Math.ceil(b.w / 8)),
-    ny = Math.max(2, Math.ceil(b.h / 8));
+function clutter(s: Station, others: Slab[]) {
+  const slab = nameSlab(s),
+    b = stationBox(s);
+  if (!b || !slab) return 0;
+  const nx = Math.max(2, Math.ceil(slab.w / 8)),
+    ny = Math.max(2, Math.ceil(slab.h / 8));
   /* 이 역 옆을 지나는 급행선 */
   const tracks = [...new Set(hostsOf(s.pts[0], app.map, 60).map((h) => h.q.id))]
     .flatMap(expressOn)
@@ -51,18 +54,20 @@ function clutter(s: Station, others: Box[]) {
           : [{ a, b: c, r: e.w / 2 + 3 }];
       });
     });
+  tracks.push(...linkSegments());
   let n = 0;
   for (let i = 0; i <= nx; i++)
     for (let j = 0; j <= ny; j++) {
-      const p: Vec = [b.x + (b.w * i) / nx, b.y + (b.h * j) / ny];
+      const at: Vec = [slab.x + (slab.w * i) / nx, slab.y + (slab.h * j) / ny],
+        p = slab.rot ? spin(at, slab.rot) : at;
       if (
         p[0] < 0 ||
         p[1] < 0 ||
         p[0] > app.map.w ||
         p[1] > app.map.h ||
-        others.some((o) => p[0] > o.x && p[0] < o.x + o.w && p[1] > o.y && p[1] < o.y + o.h) ||
+        others.some((o) => inSlab(p, o)) ||
         tracks.some((t) => project(p, t.a, t.b).d < t.r) ||
-        hostsOf(p, shownPaths(), 40).some((h) => h.d < (lineOf(h.q.line)?.w ?? 13) / 2)
+        hostsOf(p, shownPaths(), 40).some((h) => h.d < halfWidth(h.q))
       )
         n++;
     }
@@ -80,9 +85,9 @@ export function tidyName(s: Station, keep?: boolean) {
     markBox(s),
     ...slashBoxes(s),
     ...app.map.stations.flatMap((o) =>
-      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), stationBox(o) ?? [], slashBoxes(o)].flat(),
+      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), nameSlab(o) ?? [], slashBoxes(o)].flat(),
     ),
-    ...app.map.labels.flatMap((l) => boxOf(labelText(l)) ?? []),
+    ...app.map.labels.flatMap((l) => labelSlab(l) ?? []),
   ];
   const now = keep ? clutter(s, boxes) : Infinity,
     { dx, dy, al } = s;
@@ -188,7 +193,7 @@ export function linkSelected() {
 
 /** 이 역을 환승역으로 만들 때 점을 놓을 자리. 가까이에 다른 노선이 없으면 null. */
 export function transferPlan(s: Station): Vec[] | null {
-  if (s.pts.length > 1 || s.mk == "cap") return null;
+  if (s.pts.length > 1 || hasDots(s)) return null;
   const p: Vec = [s.pts[0][0], s.pts[0][1]];
   if (linesAt(p) > 1) return s.mk == "ring" ? null : [p];
   const c = crossingNear(p, app.map, REACH);
@@ -212,10 +217,9 @@ function absorb(s: Station, rest: Station[]) {
     s.tr = tr.filter((t, i) => tr.findIndex((x) => x.t == t.t && x.c == t.c) == i);
   }
   app.map.stations = app.map.stations.filter((o) => !rest.includes(o));
-  mergeStops(
-    rest.map((o) => o.id),
-    s.id,
-  );
+  const gone = rest.map((o) => o.id);
+  mergeStops(gone, s.id);
+  mergeLinks(gone, s.id);
 }
 
 /* 합치기 전에 서던 노선이 새 자리를 지나지 않으면 옆에서 함께 서게 한다 */
@@ -263,7 +267,7 @@ export function merge() {
     one = linesAt(hub) > 0 && pts.every((p) => gap(p, hub) < REACH);
   absorb(a, S.slice(1));
   moveTo(a, one ? [hub] : pts);
-  a.mk = "cap";
+  a.mk = S.every((s) => s.mk == "bar") ? "bar" : "cap";
   delete a.ord;
   hold(a, had);
   a.bold = true;
