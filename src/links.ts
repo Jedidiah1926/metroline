@@ -42,6 +42,8 @@ export interface Joint {
   u: Vec;
   /** 굵기와 배율 */
   w: number;
+  /** 대롱의 테두리 굵기 */
+  e: number;
   z: number;
 }
 
@@ -67,6 +69,7 @@ export function jointOf(l: Link): Joint | null {
     len: d,
     u: [(q[0] - p[0]) / d, (q[1] - p[1]) / d],
     z,
+    e: l.e ?? round1(BAR.edge * z),
     w: l.w ?? round1((l.k == "bar" ? BAR.w : l.k == "solid" ? 4 : l.k == "tick" ? 6.5 : 5) * z),
   };
 }
@@ -106,7 +109,7 @@ export function linkOver(l: Link): string {
   if (!j) return "";
   const a = edgeOf(j.a)[1],
     b = edgeOf(j.b)[1],
-    w = Math.max(1, j.w - 2 * BAR.edge * j.z);
+    w = Math.max(1, j.w - 2 * (l.e ?? BAR.edge * j.z));
   return j.len - a - b > 0
     ? `<path d="${cut(j, a, j.len - b)}" stroke="#fff" stroke-width="${round2(w)}"/>`
     : "";
@@ -157,6 +160,7 @@ export function connect(a: string, b: string, k: LinkStyle) {
   if (l) {
     l.k = k;
     delete l.w;
+    delete l.e;
   } else
     app.map.links.push(
       (l = { id: uid(), a, b, k, color: k == "solid" || k == "tick" ? "#000000" : "#3A3F45" }),
@@ -172,6 +176,7 @@ export function connect(a: string, b: string, k: LinkStyle) {
 export function restyle(l: Link, k: LinkStyle) {
   l.k = k;
   delete l.w;
+  delete l.e;
   fitEnds(l);
 }
 

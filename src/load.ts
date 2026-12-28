@@ -399,6 +399,7 @@ export function parseMap(raw: unknown): MetroMap {
       k: oneOf<LinkStyle>(l.k, ["bar", "solid", "dot", "dash", "tick"], "dot"),
       color: hexOr(l.color, "#3A3F45"),
       ...(numOr(l.w, 0) > 0 ? { w: Math.min(60, Math.max(1, numOr(l.w, 5))) } : {}),
+      ...(l.k == "bar" && numOr(l.e, 0) > 0 ? { e: Math.min(20, Math.max(0.5, numOr(l.e, 2.6))) } : {}),
     }));
   const add = (Array.isArray(g.add) ? g.add : [])
     .filter((x: Raw) => /^x-\w+$/.test(x?.id))

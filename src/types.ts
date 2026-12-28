@@ -230,6 +230,8 @@ export interface Link {
   color: string;
   /** 굵기. 없으면 역 크기에 맞춘다 */
   w?: number;
+  /** 대롱의 검은 테두리 굵기. 없으면 역 크기에 맞춘다 */
+  e?: number;
 }
 
 /** 저장하고 내보내는 지도 전체. */

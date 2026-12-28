@@ -278,7 +278,7 @@ const nameOf = (s?: Station) => esc(s?.ko.replace(/\n/g, " ") || "이름 없는 
 /* 고른 환승통로 */
 const linkHtml = (l: Link) => {
   const j = jointOf(l);
-  return `<h2>환승통로</h2><p class="n">역을 옮기면 통로도 따라와요.</p>${j ? `<div class="bs">${[j.a, j.b].map((s) => `<button class="b" data-st="${esc(s.id)}">${nameOf(s)}</button>`).join("")}</div>` : ""}<div class="f" style="font-size:13px;color:var(--ink2)">모양</div>${segmented("k", l.k, LINK_STYLES, 3)}${l.k == "bar" ? "" : field("color", "색", l.color, "color") + swatches}${rangeField("w", "굵기", j?.w ?? 5, 2, l.k == "bar" ? 30 : 20, 0.5)}${l.k == "bar" ? "" : noteFields(l.k == "solid" ? "pass" : "walk")}<div class="bs">${button("del", "통로 삭제", "d")}</div>`;
+  return `<h2>환승통로</h2><p class="n">역을 옮기면 통로도 따라와요.</p>${j ? `<div class="bs">${[j.a, j.b].map((s) => `<button class="b" data-st="${esc(s.id)}">${nameOf(s)}</button>`).join("")}</div>` : ""}<div class="f" style="font-size:13px;color:var(--ink2)">모양</div>${segmented("k", l.k, LINK_STYLES, 3)}${l.k == "bar" ? "" : field("color", "색", l.color, "color") + swatches}${rangeField("w", l.k == "bar" ? "전체 굵기" : "굵기", j?.w ?? 5, 2, l.k == "bar" ? 40 : 20, 0.5)}${l.k == "bar" ? rangeField("e", "검은 테두리 굵기", j?.e ?? 2.6, 0.5, 12, 0.5) : ""}${l.k == "bar" ? "" : noteFields(l.k == "solid" ? "pass" : "walk")}<div class="bs">${button("del", "통로 삭제", "d")}</div>`;
 };
 
 /* 이 역에서 다른 역으로 가는 통로 */
