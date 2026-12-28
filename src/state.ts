@@ -2,10 +2,11 @@ import type {
   LinkStyle,
   Draft,
   Drag,
-  Box,
+  Slab,
   ItemKind,
   Items,
   Layer,
+  Line,
   MetroMap,
   Selection,
   SnapPoint,
@@ -49,7 +50,7 @@ export const app: {
   /** 스페이스를 누르고 있는지 */
   space: boolean;
   /** PNG로 내보낼 때 로고를 따로 모으는 곳 */
-  logoSink: (Box & { src: string })[] | null;
+  logoSink: (Slab & { src: string })[] | null;
 } = {
   map: null as unknown as MetroMap,
   mapId: "",
@@ -92,7 +93,17 @@ export const locked: Partial<Record<Layer, boolean>> = {};
 
 export const options = { octo: true, grid: true, glue: true };
 
-export const lineOf = (id: string | undefined) => app.map.lines.find((l) => l.id === id);
+/* 지난번에 찾은 자리. 그 자리에 그대로 있을 때만 믿는다 */
+const seat = new Map<string | undefined, number>();
+
+export function lineOf(id: string | undefined): Line | undefined {
+  const L = app.map.lines,
+    l = L[seat.get(id) ?? -1];
+  if (l && l.id === id) return l;
+  const i = L.findIndex((l) => l.id === id);
+  if (i >= 0) seat.set(id, i);
+  return L[i];
+}
 
 export const pathOf = (id: string) => app.map.paths.find((p) => p.id === id);
 

@@ -1,6 +1,7 @@
-import type { BuiltinIcon, Line, LineStyle, Logo, MapPath, TextRun } from "./types";
+import type { BuiltinIcon, Line, LineStyle, Link, Logo, MapPath, SignForm, TextRun } from "./types";
 import { app, lineOf, visible } from "./state";
-import { esc, round1, round2, uid } from "./util";
+import { thruSample } from "./thru";
+import { esc, mix, round1, round2, uid } from "./util";
 
 /* [이름, 바탕색, 그림] */
 export const ICONS = {
@@ -75,8 +76,24 @@ export function signOf(l: Pick<Line, "ko" | "sign">) {
 /** 아직 짓고 있는 구간인지. */
 export const underWork = (p: MapPath) => !!(p.wip || lineOf(p.line)?.wip);
 
-const signSvg = (l: Line, x: number, y: number, z: number) =>
-  `<circle cx="${round1(x)}" cy="${round1(y)}" r="${round1(z / 2)}" fill="${l.color}"/>`;
+export const SIGN_FORMS: [SignForm, string][] = [
+  ["disc", "색 동그라미"],
+  ["ring", "흰 동그라미"],
+  ["block", "색 네모"],
+  ["box", "흰 네모"],
+];
+
+/* 흰 바탕에 색 테두리를 두른 번호인지 */
+const hollow = (l: Line) => l.sf == "ring" || l.sf == "box";
+
+function signSvg(l: Line, x: number, y: number, z: number) {
+  const b = hollow(l) ? z * 0.11 : 0,
+    c = b ? `fill="#fff" stroke="${l.color}" stroke-width="${round2(b)}"` : `fill="${l.color}"`,
+    w = z * (l.sf == "ring" ? 1 : 0.94) - b;
+  return l.sf == "box" || l.sf == "block"
+    ? `<rect x="${round1(x - w / 2)}" y="${round1(y - w / 2)}" width="${round1(w)}" height="${round1(w)}" rx="${round1(z * 0.13)}" ${c}/>`
+    : `<circle cx="${round1(x)}" cy="${round1(y)}" r="${round1((z - b) / 2)}" ${c}/>`;
+}
 
 /** 동그라미 안의 글자. 띄어쓰기가 있으면 두 줄로 쓴다. */
 export function signText(l: Line, x: number, y: number, z: number): TextRun[] {
@@ -84,9 +101,16 @@ export function signText(l: Line, x: number, y: number, z: number): TextRun[] {
     R = W.length > 2 ? [W[0], W.slice(1).join(" ")] : W,
     /* 한글은 정사각형, 숫자와 로마자는 그 0.6배쯤 차지한다 */
     wide = Math.max(1, ...R.map((t) => [...t].reduce((n, c) => n + (c > "\u2e80" ? 0.92 : 0.62), 0))),
-    s = Math.min(z * (R.length > 1 ? 0.36 : 0.62), (z * (R.length > 1 ? 0.76 : 0.84)) / wide),
+    k = hollow(l) ? 0.82 : 1,
+    s = Math.min(z * (R.length > 1 ? 0.36 : 0.62), (z * (R.length > 1 ? 0.76 : 0.84)) / wide) * k,
     [r, g, b] = [1, 3, 5].map((i) => parseInt(l.color.slice(i, i + 2), 16)),
-    c = r * 0.3 + g * 0.59 + b * 0.11 > 205 ? "#000000" : "#FFFFFF";
+    c = hollow(l)
+      ? l.sc
+        ? l.color
+        : "#000000"
+      : r * 0.3 + g * 0.59 + b * 0.11 > 205
+        ? "#000000"
+        : "#FFFFFF";
   return R.map((t, i) => ({
     t,
     s: round2(s),
@@ -108,6 +132,22 @@ export const wipSvg = (d: string, c: string, w: number) => {
   return `<path d="${d}" fill="none" stroke-linejoin="round" stroke="${c}" stroke-width="${t}" stroke-dasharray="${round2(t * 2.4)} ${round2(t * 1.7)}"/>`;
 };
 
+/** 지도에 쓰면 범례에 저절로 들어가는 것들의 이름. */
+const AUTO: Record<string, [string, string]> = {
+  wip: ["건설 중", "Under Construction"],
+  thru: ["직통 운전", "Through Service"],
+  pass: ["환승통로", "Transfer Passage"],
+  walk: ["환승통로", "Transfer Passage"],
+};
+
+export const isAuto = (k: string) => Object.hasOwn(AUTO, k);
+
+/* 실선 통로와 점선 통로를 함께 쓰면 점선은 이어진 통로가 없다는 뜻이다 */
+const autoName = (k: string) =>
+  k == "walk" && app.map.links.some((l) => l.k == "solid")
+    ? ["통로는 없지만 환승 가능", "Out-of-Station Transfer"]
+    : AUTO[k];
+
 /** 범례 항목에 쓸 말. 고치지 않았으면 노선이나 아이콘의 이름 */
 export const iconNote = (k: string) => {
   const n = app.map.legend.ic?.[k],
@@ -120,18 +160,8 @@ export const iconNote = (k: string) => {
       n?.ko ??
       l?.ko ??
       e?.ko ??
-      (k == "wip"
-        ? "건설 중"
-        : k == "walk"
-          ? "환승통로"
-          : isBuiltin(k)
-            ? ICONS[k][0]
-            : (logoOf(k)?.name ?? "")),
-    en:
-      n?.en ??
-      l?.en ??
-      e?.en ??
-      (k == "wip" ? "Under Construction" : k == "walk" ? "Transfer Passage" : isBuiltin(k) ? ENGLISH[k] : ""),
+      (isAuto(k) ? autoName(k)[0] : isBuiltin(k) ? ICONS[k][0] : (logoOf(k)?.name ?? "")),
+    en: n?.en ?? l?.en ?? e?.en ?? (isAuto(k) ? autoName(k)[1] : isBuiltin(k) ? ENGLISH[k] : ""),
     on: l ? l.leg : !n?.off,
   };
 };
@@ -141,16 +171,36 @@ export function usedIcons(): { k: string; c?: string }[] {
   const at = visible.st === false ? [] : app.map.stations.flatMap((s) => s.ic || []),
     free = visible.ico === false ? [] : app.map.icons;
   const wip = visible.line !== false && app.map.paths.some((p) => p.k == "line" && underWork(p));
-  const walk = visible.st === false ? undefined : app.map.links.find((l) => l.k != "bar");
-  return [...(wip ? ["wip"] : []), ...(walk ? ["walk"] : []), ...iconKinds()].flatMap((k) => {
-    if (k == "walk") return [{ k, c: walk!.color }];
-    if (k == "wip" || at.includes(k)) return [{ k }];
+  const L = visible.st === false ? [] : app.map.links,
+    pass = L.find((l) => l.k == "solid"),
+    walk = L.find(dotted),
+    thru = visible.line !== false && thruSample();
+  return [
+    ...(wip ? ["wip"] : []),
+    ...(thru ? ["thru"] : []),
+    ...(pass ? ["pass"] : []),
+    ...(walk ? ["walk"] : []),
+    ...iconKinds(),
+  ].flatMap((k) => {
+    if (k == "pass" || k == "walk") return [{ k, c: (k == "pass" ? pass : walk)!.color }];
+    if (isAuto(k) || at.includes(k)) return [{ k }];
     const i = free.find((i) => i.kind == k);
     return i ? [{ k, c: i.color }] : [];
   });
 }
 
+const dotted = (l: Link) => l.k != "bar" && l.k != "solid";
+
 export const LOGO_SRC = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/;
+
+/* 통로 견본의 양 끝에 놓는 고리 */
+const ends = (x: number, y: number, z: number) =>
+  [-0.34, 0.34]
+    .map(
+      (d) =>
+        `<circle cx="${round1(x + z * d)}" cy="${round1(y)}" r="${round2(z * 0.13)}" fill="#fff" stroke="#000" stroke-width="${round2(z * 0.06)}"/>`,
+    )
+    .join("");
 
 /* PNG로 내보낼 때는 그림 속 그림이 빠지지 않도록 로고를 캔버스에 따로 그린다 */
 export function iconSvg(k: string, x: number, y: number, z: number, c?: string): string {
@@ -167,8 +217,21 @@ export function iconSvg(k: string, x: number, y: number, z: number, c?: string):
   }
   if (k == "wip") return wipSvg(`M${f(x - z / 2)} ${f(y)}h${f(z)}`, "#6B747D", z / 3);
   if (k == "walk") {
-    const round = app.map.links.find((l) => l.k != "bar")?.k != "dash";
-    return `<path d="M${f(x - z / 2 + z * 0.06)} ${f(y)}h${f(z * 0.88 + 0.1)}" stroke="${c ?? "#3A3F45"}" stroke-width="${f(z * 0.12)}"${round ? ` stroke-linecap="round" stroke-dasharray="0 ${round2(z * 0.22)}"` : ` stroke-dasharray="${round2(z * 0.24)} ${round2(z * 0.08)}"`}/>`;
+    const round = (app.map.links.find(dotted)?.k ?? "dot") == "dot";
+    return (
+      `<path d="M${f(x - z * 0.16)} ${f(y)}h${f(z * 0.32 + 0.1)}" stroke="${c ?? "#3A3F45"}" stroke-width="${f(z * (round ? 0.1 : 0.14))}"${round ? ` stroke-linecap="round" stroke-dasharray="0 ${round2(z * 0.16)}"` : ` stroke-dasharray="${round2(z * 0.064)}"`}/>` +
+      ends(x, y, z)
+    );
+  }
+  if (k == "pass")
+    return (
+      `<path d="M${f(x - z * 0.3)} ${f(y)}h${f(z * 0.6)}" stroke="${c ?? "#000"}" stroke-width="${f(z * 0.08)}"/>` +
+      ends(x, y, z)
+    );
+  if (k == "thru") {
+    const [a, b] = thruSample() ?? ["#55B848", "#D8A58E"],
+      d = `M${f(x - z * 0.3)} ${f(y)}h${f(z * 0.6)}`;
+    return `<path d="${d}" stroke="${b}" stroke-opacity=".5" stroke-width="${f(z * 0.4)}" stroke-linecap="round"/><path d="${d}" stroke="${a}" stroke-width="${f(z * 0.16)}" stroke-linecap="round"/>`;
   }
   const n = signLine(k);
   if (n) return signSvg(n, x, y, z);
@@ -181,7 +244,7 @@ export const iconLabel = (k: string) => {
   const L = logoOf(k);
   return L
     ? `<img src="${L.src}" alt="" style="height:24px;max-width:64px;object-fit:contain;flex:none"><span class="el">${esc(L.name)}</span>`
-    : `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(k, 12, 12, 24)}</svg>${isBuiltin(k) ? ICONS[k][0] : k == "wip" ? "건설 중인 구간" : k == "walk" ? "환승통로" : ""}`;
+    : `<svg width="24" height="24" viewBox="0 0 24 24" style="flex:none">${iconSvg(k, 12, 12, 24)}</svg>${isBuiltin(k) ? ICONS[k][0] : isAuto(k) ? autoName(k)[0] : ""}`;
 };
 
 /* 로고는 작게 줄여 담아 저장 공간을 아낀다 */
@@ -225,37 +288,53 @@ export async function readLogo(f: File): Promise<Logo> {
   }
 }
 
-/* 실선, 점선, 철도 무늬(테두리 안에 흰 토막), 두 줄(속이 흰 선), 속 점선(안에 연한 토막) */
+/* 실선, 점선, 철도 무늬(테두리 안에 흰 토막), 두 줄(속이 흰 선), 속 점선(안에 연한 토막), 속 연하게(테두리만 진한 선) */
 export const LINE_STYLES: [LineStyle, string][] = [
   ["solid", "실선"],
   ["dash", "점선"],
   ["rail", "철도"],
   ["twin", "두 줄"],
   ["inlay", "속 점선"],
+  ["pale", "속 연하게"],
 ];
 
 /** 속 점선의 연한 토막. 끝이 둥글다. */
-export const inlay = (d: string, w: number, dashes: string, x = "") =>
-  `<path d="${d}" fill="none" stroke-linejoin="round" stroke="#fff" stroke-opacity=".5" stroke-width="${round2(w * INLAY)}" stroke-dasharray="${dashes}"${x} style="stroke-linecap:round"/>`;
+export const inlay = (l: Pick<Line, "iw" | "io">, d: string, w: number, dashes: string, x = "") =>
+  `<path d="${d}" fill="none" stroke-linejoin="round" stroke="#fff" stroke-opacity="${(l.io ?? 50) / 100}" stroke-width="${round2(w * inlayWidth(l))}" stroke-dasharray="${dashes}"${x} style="stroke-linecap:round"/>`;
 
 /** 선 굵기에 견준 토막의 굵기. */
-export const INLAY = 0.62;
+export const inlayWidth = (l: Pick<Line, "iw">) => (l.iw ?? 62) / 100;
 
-export function lineSvg(d: string, c: string, w: number, sty?: LineStyle) {
+export type LineLook = Pick<Line, "color" | "sty" | "iw" | "io">;
+
+export function lineSvg(d: string, l: LineLook, w: number) {
+  const { color: c, sty } = l;
   const a = `d="${d}" fill="none" stroke-linejoin="round"`;
   if (sty == "dash")
     return `<path ${a} stroke="${c}" stroke-width="${w}" stroke-dasharray="${w * 1.6} ${w}"/>`;
   if (sty == "rail")
     return `<path ${a} stroke="${c}" stroke-width="${w}"/><path ${a} stroke="#fff" stroke-width="${w * 0.56}" stroke-dasharray="${w * 1.6} ${w * 1.6}"/>`;
   const body = `<path ${a} stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
-  if (sty == "inlay")
+  if (sty == "inlay") {
+    const r = inlayWidth(l);
     return (
-      body + inlay(d, w, `${round2(w * 2.3)} ${round2(w * 3.7)}`, ` stroke-dashoffset="${round2(-w * 0.86)}"`)
+      body +
+      inlay(
+        l,
+        d,
+        w,
+        `${round2(w * (2.92 - r))} ${round2(w * (3.08 + r))}`,
+        ` stroke-dashoffset="${round2(-w * (0.55 + r / 2))}"`,
+      )
     );
-  return sty == "twin"
-    ? body + `<path ${a} stroke="#fff" stroke-width="${round2(w * 0.5)}" stroke-linecap="round"/>`
-    : body;
+  }
+  const core = (c: string, k: number) =>
+    body + `<path ${a} stroke="${c}" stroke-width="${round2(w * k)}" stroke-linecap="round"/>`;
+  return sty == "twin" ? core("#fff", 0.5) : sty == "pale" ? core(paler(c), 0.72) : body;
 }
+
+/** 속을 연하게 할 때의 속 색. */
+const paler = (c: string) => mix(c, "#ffffff", 0.52);
 
 export const chipStyle = (l: Line) =>
   l.sty == "dash"
@@ -266,4 +345,6 @@ export const chipStyle = (l: Line) =>
         ? `linear-gradient(90deg,${l.color} 30%,#fff 30% 70%,${l.color} 70%)`
         : l.sty == "inlay"
           ? `linear-gradient(#fff8,#fff8) center/60% 50% no-repeat,${l.color}`
-          : l.color;
+          : l.sty == "pale"
+            ? `linear-gradient(90deg,${l.color} 18%,${paler(l.color)} 18% 82%,${l.color} 82%)`
+            : l.color;

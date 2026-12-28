@@ -1,4 +1,4 @@
-import type { Box, ItemKind, Label, Layer, MapPath, Station, TextRun, Vec } from "./types";
+import type { Box, ItemKind, Layer, Line, MapPath, Slab, Station, TextRun, Vec } from "./types";
 import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
@@ -17,23 +17,31 @@ import {
 import { expressSvg, stopSize, trackData, trackOf } from "./express";
 import { linesAt } from "./stations";
 import { BAR, jointData, jointOf, linkOver, linkUnder } from "./links";
+import { haloSvg } from "./thru";
 import { slashSvg, slashesOf } from "./transfer";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
 import { iconSvg, signLine, signText } from "./icons";
 import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
-import { boxOf, iconBox, labelText, markerBox, stationBox, stationIcons, stationText } from "./text";
-import { FONT, esc, round1, round2 } from "./util";
+import {
+  iconBox,
+  labelSlab,
+  labelText,
+  markerBox,
+  nameSlab,
+  stationBox,
+  stationIcons,
+  stationText,
+  turnOf,
+} from "./text";
+import { FONT, esc, mix, round1, round2 } from "./util";
 
 export const textSvg = (T: TextRun[]) =>
   T.map(
     (t) =>
-      `<text x="${round1(t.x)}" y="${round1(t.y)}" font-size="${round1(t.s)}" font-weight="${t.w}" fill="${t.c}" text-anchor="${t.a || "start"}"${t.rot ? ` transform="rotate(${t.rot.a} ${round1(t.rot.x)} ${round1(t.rot.y)})"` : ""}${t.i ? ' font-style="italic"' : ""} letter-spacing="${round1(-t.s * 0.02 * 10) / 10}">${esc(t.t)}</text>`,
+      `<text x="${round1(t.x)}" y="${round1(t.y)}" font-size="${round1(t.s)}" font-weight="${t.w}" fill="${t.c}"${t.o ? ` stroke="${t.o}" stroke-width="${round1(t.s * 0.22)}" stroke-linejoin="round" paint-order="stroke"` : ""} text-anchor="${t.a || "start"}"${turnOf(t.rot)}${t.i ? ' font-style="italic"' : ""} letter-spacing="${round1(-t.s * 0.02 * 10) / 10}">${esc(t.t)}</text>`,
   ).join("");
-
-/* 기울인 글자는 누를 자리도 함께 기울인다 */
-const turn = (l: Label) => (l.rot ? ` transform="rotate(${l.rot} ${l.x} ${l.y})"` : "");
 
 /* 색이 둘 이상이면 부채꼴로 나눈다 */
 function dotSvg([x, y]: Vec, c: string[], r: number) {
@@ -46,6 +54,9 @@ function dotSvg([x, y]: Vec, c: string[], r: number) {
     .map((k, i) => `<path d="M${x} ${y}L${at(i)}A${r} ${r} 0 0 1 ${at(i + 1)}Z" fill="${k}"/>`)
     .join("");
 }
+
+/** 테두리 색을 정하지 않은 땅과 물의 테두리. 바탕보다 조금 진하게 */
+export const shoreOf = (c = "#FFFFFF") => mix(c, "#1F5F86", 0.35);
 
 const markerPath = (s: Station) => {
   const P = markerPts(s);
@@ -64,7 +75,7 @@ const smallDots = (s: Station) =>
       }
       const z = dotScale(l),
         edge =
-          l && (!l.sty || l.sty == "solid")
+          l && (!l.sty || l.sty == "solid" || l.sty == "pale")
             ? ""
             : ` stroke="${l?.color || "#000"}" stroke-width="${round2(2.5 * z)}"`;
       return `<circle cx="${p[0]}" cy="${p[1]}" r="${round2(5.2 * z)}" fill="#fff"${edge}/>`;
@@ -90,7 +101,8 @@ function mapPieces(): string[] {
   const on = (k: Layer) => visible[k] !== false;
   if (on("geo"))
     for (const p of app.map.paths) {
-      if (p.k == "area") o += `<path d="${pathData(p.pts, true)}" fill="${p.color}"/>`;
+      if (p.k == "area")
+        o += `<path d="${pathData(p.pts, true)}" fill="${p.color}"${p.bw ? ` stroke="${p.bd ?? shoreOf(p.color)}" stroke-width="${p.bw}" stroke-linejoin="round"` : ""}/>`;
       if (p.k == "river")
         o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-linejoin="round"/>`;
     }
@@ -100,16 +112,10 @@ function mapPieces(): string[] {
         o += `<path d="${pathData(p.pts, p.closed)}" fill="none" stroke="${p.color}" stroke-width="${p.w}" stroke-dasharray="${p.w! * 4.4} ${p.w! * 2.4}"/>`;
   all.push(o);
   o = "";
+  const own = (l: Line) => app.map.paths.filter((p) => p.k == "line" && p.line == l.id);
+  if (on("line")) all.push(...pieces(app.map.lines, 1, (l) => haloSvg(l, own(l))));
   if (on("st")) all.push(app.map.stations.map(slashSvg).join(""));
-  if (on("line"))
-    all.push(
-      ...pieces(app.map.lines, 1, (l) =>
-        lineSvgs(
-          l,
-          app.map.paths.filter((p) => p.k == "line" && p.line == l.id),
-        ),
-      ),
-    );
+  if (on("line")) all.push(...pieces(app.map.lines, 1, (l) => lineSvgs(l, own(l))));
   if (on("line")) all.push(app.map.express.map(expressSvg).join(""));
   if (on("arr"))
     for (const a of app.map.arrows) {
@@ -188,9 +194,15 @@ function stationSvg(s: Station): string {
     else
       o += `<circle cx="${P[0][0]}" cy="${P[0][1]}" r="${round2(11 * z)}" fill="#fff" stroke="#000" stroke-width="${round2(4.5 * z)}"/>`;
   }
-  o += stationIcons(s)
-    .map((i) => iconSvg(i.k, i.x, i.y, i.z))
-    .join("");
+  const I = stationIcons(s);
+  if (I.length) {
+    const rot = nameSlab(s)?.rot,
+      from = app.logoSink?.length ?? 0,
+      g = I.map((i) => iconSvg(i.k, i.x, i.y, i.z)).join("");
+    /* 따로 그릴 로고도 이름과 함께 기울인다 */
+    if (rot) for (const l of app.logoSink?.slice(from) ?? []) l.rot = rot;
+    o += rot ? `<g${turnOf(rot)}>${g}</g>` : g;
+  }
   return o;
 }
 
@@ -258,9 +270,9 @@ export function drawHits(L: ReturnType<typeof legend>) {
       if (t)
         o += `<path data-t="ex" data-id="${esc(e.id)}" d="${trackData(t.P)}" fill="none" stroke="transparent" stroke-width="${Math.max(stopSize(e) * 2 + 2, 12 / app.view.k)}" pointer-events="stroke"/>`;
     }
-  const R = (t: ItemKind, id: string, b: Box | null, x?: string) => {
+  const R = (t: ItemKind, id: string, b: Slab | null, x = "") => {
     if (b)
-      o += `<rect data-t="${t}" data-id="${esc(id)}"${x || ""} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>`;
+      o += `<rect data-t="${t}" data-id="${esc(id)}"${x}${turnOf(b.rot)} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>`;
   };
   if (ok("st"))
     for (const l of app.map.links) {
@@ -268,10 +280,10 @@ export function drawHits(L: ReturnType<typeof legend>) {
       if (j)
         o += `<path data-t="lk" data-id="${esc(l.id)}" d="${jointData(j)}" stroke="transparent" stroke-width="${Math.max(j.w, 14 / app.view.k)}" pointer-events="stroke"/>`;
     }
-  if (ok("lab")) for (const l of app.map.labels) R("lab", l.id, boxOf(labelText(l)), turn(l));
+  if (ok("lab")) for (const l of app.map.labels) R("lab", l.id, labelSlab(l));
   if (ok("st"))
     for (const s of app.map.stations) {
-      R("st", s.id, stationBox(s), ' data-txt="1"');
+      R("st", s.id, nameSlab(s), ' data-txt="1"');
       R("st", s.id, slashesOf(s).box, ' data-tr="1"');
     }
   if (ok("ico")) for (const i of app.map.icons) R("ico", i.id, iconBox(i));
@@ -379,9 +391,9 @@ export function drawOverlay() {
     C = "var(--sel)";
   let o = "";
   for (const s of app.sel) {
-    const bx = (b: Box | null, x = "") => {
+    const bx = (b: Slab | null, x = "") => {
       if (b)
-        o += `<rect${x} x="${b.x - 5 * z}" y="${b.y - 5 * z}" width="${b.w + 10 * z}" height="${b.h + 10 * z}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
+        o += `<rect${x}${turnOf(b.rot)} x="${b.x - 5 * z}" y="${b.y - 5 * z}" width="${b.w + 10 * z}" height="${b.h + 10 * z}" fill="none" stroke="${C}" stroke-width="${1.5 * z}"/>`;
     };
     if (s.t == "leg") {
       const L = legend(),
@@ -416,7 +428,7 @@ export function drawOverlay() {
     }
     if (s.t == "lab") {
       const v = getItem(s);
-      if (v) bx(boxOf(labelText(v)), turn(v));
+      if (v) bx(labelSlab(v));
     }
     if (s.t == "arr") {
       const v = getItem(s);
@@ -431,7 +443,7 @@ export function drawOverlay() {
     if (s.t == "st") {
       const v = getItem(s);
       if (!v) continue;
-      bx(stationBox(v));
+      bx(nameSlab(v));
       const k = markerBox(v);
       o += `<rect x="${k.l - 3}" y="${k.t - 3}" width="${k.r - k.l + 6}" height="${k.b - k.t + 6}" rx="${(k.b - k.t + 6) / 2}" fill="none" stroke="${C}" stroke-width="${2 * z}"/>`;
       if (v.pts.length > 1 && app.sel.length == 1)

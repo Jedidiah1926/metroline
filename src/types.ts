@@ -13,11 +13,13 @@ export type SnapPoint = Point & {
 };
 
 export type Align = "start" | "middle" | "end";
-export type LineStyle = "solid" | "dash" | "rail" | "twin" | "inlay";
+export type LineStyle = "solid" | "dash" | "rail" | "twin" | "inlay" | "pale";
 export type PathKind = "line" | "area" | "river" | "border";
 export type Marker = "dot" | "ring" | "cap" | "bar";
-/** 환승통로의 모양: 흰 대롱, 동그란 점선, 짧은 점선 */
-export type LinkStyle = "bar" | "dot" | "dash";
+/** 환승통로의 모양: 흰 대롱, 가는 실선, 동그란 점선, 짧은 점선, 굵고 촘촘한 점선 */
+export type LinkStyle = "bar" | "solid" | "dot" | "dash" | "tick";
+/** 노선 번호의 모양: 색을 채운 동그라미와 네모, 흰 바탕에 색 테두리를 두른 동그라미와 네모 */
+export type SignForm = "disc" | "block" | "ring" | "box";
 export type BuiltinIcon = keyof typeof ICONS;
 
 export interface Line {
@@ -33,6 +35,13 @@ export interface Line {
   wip?: boolean;
   /** 동그라미 안에 쓸 번호나 짧은 이름. 없으면 노선 이름에서 딴다 */
   sign?: string;
+  /** 번호의 모양. 없으면 색을 채운 동그라미 */
+  sf?: SignForm;
+  /** 흰 바탕의 번호에서 글자도 노선 색으로 쓸지 */
+  sc?: boolean;
+  /** 속 점선의 굵기와 진하기. 백분율 */
+  iw?: number;
+  io?: number;
   /** 범례에 넣을지 */
   leg: boolean;
 }
@@ -51,6 +60,11 @@ export interface MapPath {
   wip?: boolean;
   /** 함께 달리는 다른 선을 이 선의 오른쪽(1)이나 왼쪽(-1)에 두기로 정한 것 */
   side?: Record<string, number>;
+  /** 이 구간으로 직통하는 노선들. 노선 id나 색 */
+  thru?: string[];
+  /** 땅과 물의 테두리 색과 굵기. 굵기가 없으면 긋지 않는다 */
+  bd?: string;
+  bw?: number;
 }
 
 export interface Station {
@@ -70,6 +84,8 @@ export interface Station {
   dx: number;
   dy: number;
   bold?: boolean;
+  /** 이름의 기울기. 도 단위 */
+  rot?: number;
   /** 이름 옆 아이콘: 기본 아이콘 이름이나 로고 id */
   ic?: string[];
   /** 지나지만 서지 않는 노선 */
@@ -160,6 +176,8 @@ export interface Legend {
   bg?: string;
   bd?: string;
   bw?: number;
+  /** 상자 모서리의 둥글기 */
+  r?: number;
 }
 /** 범례 항목 하나를 고친 내용. 아이콘은 그 종류, 노선은 "l-"+id, 직접 넣은 것은 "x-…"로 찾는다. */
 export interface IconNote {
@@ -217,6 +235,8 @@ export interface MetroMap {
   w: number;
   h: number;
   bg: string;
+  /** 역 이름 둘레에 바탕색 테두리를 둘러 선 위에서도 읽히게 할지 */
+  halo?: boolean;
   lines: Line[];
   paths: MapPath[];
   stations: Station[];
@@ -285,7 +305,21 @@ export interface TextRun {
   a?: Align;
   i?: boolean;
   /** 기울기와 그 중심 */
-  rot?: { a: number; x: number; y: number };
+  rot?: Turn;
+  /** 글자 둘레를 두르는 색 */
+  o?: string;
+}
+
+/** 기울기(도)와 그 중심. */
+export interface Turn {
+  a: number;
+  x: number;
+  y: number;
+}
+
+/** 기울어 있을 수 있는 네모. 좌표는 기울이기 전의 것 */
+export interface Slab extends Box {
+  rot?: Turn;
 }
 
 /** 어떤 점이 선의 어디에 붙어 있는지. i·j·t는 꺾은선 기준, v·u는 둥근 모서리 기준. */

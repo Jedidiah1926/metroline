@@ -22,6 +22,18 @@ export const PALETTE = [
   "#111111",
 ];
 
+/** 두 색을 섞는다. t가 1이면 b. */
+export const mix = (a: string, b: string, t: number) =>
+  "#" +
+  [1, 3, 5]
+    .map((i) => {
+      const [x, y] = [a, b].map((c) => parseInt(c.slice(i, i + 2), 16));
+      return Math.round(x + (y - x) * t)
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("");
+
 export const numOr = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 export const hexOr = (v: unknown, d: string) => (/^#[0-9a-f]{6}$/i.test(String(v)) ? String(v) : d);

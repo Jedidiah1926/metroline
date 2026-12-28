@@ -1,13 +1,14 @@
-import type { Box, Line, MapPath, Point, Station, Vec } from "./types";
+import type { Box, Line, MapPath, Point, Slab, Station, Vec } from "./types";
 import { REACH, hasDots, linesOf, markerPts, pull, shownPaths, steady } from "./bundle";
 import { expressOn, mergeStops, trackOf } from "./express";
 import { crossingNear, hostsOf, project } from "./geometry";
 import { linkSegments, mergeLinks } from "./links";
 import { refresh } from "./panel";
 import { snapStation, touch } from "./snap";
-import { app, commit, lineOf, onlySelected } from "./state";
+import { app, commit, onlySelected } from "./state";
 import { scheduleSave } from "./storage";
-import { boxOf, labelText, markerBox, placeName, stationBox } from "./text";
+import { inSlab, labelSlab, markerBox, nameSlab, placeName, spin, stationBox } from "./text";
+import { halfWidth } from "./thru";
 import { toast } from "./toast";
 import { slashBoxes } from "./transfer";
 import { round1, roundVec } from "./util";
@@ -32,11 +33,12 @@ export function snapStop(at: Vec, free?: boolean): Vec {
 /* ---- 이름 자리 ---- */
 
 /** 이름이 노선이나 다른 글자를 얼마나 가리는지. 0이면 겹치지 않는다. */
-function clutter(s: Station, others: Box[]) {
-  const b = stationBox(s);
-  if (!b) return 0;
-  const nx = Math.max(2, Math.ceil(b.w / 8)),
-    ny = Math.max(2, Math.ceil(b.h / 8));
+function clutter(s: Station, others: Slab[]) {
+  const slab = nameSlab(s),
+    b = stationBox(s);
+  if (!b || !slab) return 0;
+  const nx = Math.max(2, Math.ceil(slab.w / 8)),
+    ny = Math.max(2, Math.ceil(slab.h / 8));
   /* 이 역 옆을 지나는 급행선 */
   const tracks = [...new Set(hostsOf(s.pts[0], app.map, 60).map((h) => h.q.id))]
     .flatMap(expressOn)
@@ -56,15 +58,16 @@ function clutter(s: Station, others: Box[]) {
   let n = 0;
   for (let i = 0; i <= nx; i++)
     for (let j = 0; j <= ny; j++) {
-      const p: Vec = [b.x + (b.w * i) / nx, b.y + (b.h * j) / ny];
+      const at: Vec = [slab.x + (slab.w * i) / nx, slab.y + (slab.h * j) / ny],
+        p = slab.rot ? spin(at, slab.rot) : at;
       if (
         p[0] < 0 ||
         p[1] < 0 ||
         p[0] > app.map.w ||
         p[1] > app.map.h ||
-        others.some((o) => p[0] > o.x && p[0] < o.x + o.w && p[1] > o.y && p[1] < o.y + o.h) ||
+        others.some((o) => inSlab(p, o)) ||
         tracks.some((t) => project(p, t.a, t.b).d < t.r) ||
-        hostsOf(p, shownPaths(), 40).some((h) => h.d < (lineOf(h.q.line)?.w ?? 13) / 2)
+        hostsOf(p, shownPaths(), 40).some((h) => h.d < halfWidth(h.q))
       )
         n++;
     }
@@ -82,9 +85,9 @@ export function tidyName(s: Station, keep?: boolean) {
     markBox(s),
     ...slashBoxes(s),
     ...app.map.stations.flatMap((o) =>
-      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), stationBox(o) ?? [], slashBoxes(o)].flat(),
+      o === s || gap(o.pts[0], s.pts[0]) > 600 ? [] : [markBox(o), nameSlab(o) ?? [], slashBoxes(o)].flat(),
     ),
-    ...app.map.labels.flatMap((l) => boxOf(labelText(l)) ?? []),
+    ...app.map.labels.flatMap((l) => labelSlab(l) ?? []),
   ];
   const now = keep ? clutter(s, boxes) : Infinity,
     { dx, dy, al } = s;

@@ -14,7 +14,7 @@ import type {
 } from "./types";
 import { hostsOf, onCurve, project, segsOf } from "./geometry";
 import { SYMBOLS } from "./legend";
-import { ICONS, LINE_STYLES, LOGO_SRC, isBuiltin, signKind } from "./icons";
+import { ICONS, LINE_STYLES, LOGO_SRC, SIGN_FORMS, isAuto, isBuiltin, signKind } from "./icons";
 import { blank } from "./samples";
 import { placeName } from "./text";
 import { hexOr, numOr, point, round1, roundVec, uid } from "./util";
@@ -214,6 +214,7 @@ export function parseMap(raw: unknown): MetroMap {
     w: Math.min(8000, Math.max(200, numOr(o.w, 1600))),
     h: Math.min(8000, Math.max(200, numOr(o.h, 1200))),
     bg: hexOr(o.bg, "#FFFFFF"),
+    ...(o.halo ? { halo: true } : {}),
   };
   M.logos = (Array.isArray(o.logos) ? o.logos : [])
     .filter(
@@ -243,7 +244,18 @@ export function parseMap(raw: unknown): MetroMap {
     ...(l.ring ? { ring: true } : {}),
     ...(l.wip ? { wip: true } : {}),
     ...(l.sign ? { sign: s(l.sign).slice(0, 12) } : {}),
+    ...(SIGN_FORMS.some(([k]) => k === l.sf) && l.sf != "disc" ? { sf: l.sf } : {}),
+    ...(l.sc ? { sc: true } : {}),
+    ...(numOr(l.iw, 0) > 0 ? { iw: Math.min(90, Math.max(10, numOr(l.iw, 62))) } : {}),
+    ...(numOr(l.io, 0) > 0 ? { io: Math.min(100, Math.max(10, numOr(l.io, 50))) } : {}),
   }));
+  const thru = (v: unknown, own: string): Pick<MapPath, "thru"> => {
+    const L = (Array.isArray(v) ? v : []).filter(
+      (k): k is string =>
+        typeof k == "string" && k != own && (/^#[0-9a-f]{6}$/i.test(k) || M.lines.some((l) => l.id === k)),
+    );
+    return L.length ? { thru: [...new Set(L)].slice(0, 6) } : {};
+  };
   M.paths = o.paths
     .filter(
       (p: Raw) =>
@@ -263,6 +275,10 @@ export function parseMap(raw: unknown): MetroMap {
       closed: !!p.closed,
       ...(p.wip ? { wip: true } : {}),
       ...sides(p.side),
+      ...(p.k == "line" ? thru(p.thru, p.line) : {}),
+      ...(p.k == "area" && numOr(p.bw, 0) > 0
+        ? { bw: Math.min(40, numOr(p.bw, 2)), ...(p.bd ? { bd: hexOr(p.bd, "#7DB4DC") } : {}) }
+        : {}),
     }));
   const lineIds = (k: "skip" | "ord" | "join", v: unknown) => {
     const L = Array.isArray(v) ? v.filter((l) => M.lines.some((x) => x.id === l)) : [];
@@ -302,6 +318,7 @@ export function parseMap(raw: unknown): MetroMap {
       dx: numOr(x.dx, 0),
       dy: numOr(x.dy, 0),
       bold: !!x.bold,
+      ...(numOr(x.rot, 0) ? { rot: Math.min(90, Math.max(-90, numOr(x.rot, 0))) } : {}),
       ic: Array.isArray(x.ic) ? [...new Set(x.ic)].filter(kind) : [],
       ...lineIds("skip", x.skip),
       ...lineIds("ord", x.ord),
@@ -349,6 +366,7 @@ export function parseMap(raw: unknown): MetroMap {
     ...(numOr(g.h, 0) > 0 ? { h: numOr(g.h, 0) } : {}),
     ...(g.bg ? { bg: g.bg == "none" ? "none" : hexOr(g.bg, "#FFFFFF") } : {}),
     ...(g.bd ? { bd: hexOr(g.bd, "#000000") } : {}),
+    ...(numOr(g.r, 0) > 0 ? { r: Math.min(200, numOr(g.r, 0)) } : {}),
     ...(g.bw != null ? { bw: Math.min(40, Math.max(0, numOr(g.bw, 8))) } : {}),
   };
   const st = (id: unknown) => (M.stations.some((x) => x.id === id) ? (id as string) : undefined);
@@ -377,7 +395,7 @@ export function parseMap(raw: unknown): MetroMap {
       id: s(l.id) || uid(),
       a: l.a,
       b: l.b,
-      k: oneOf<LinkStyle>(l.k, ["bar", "dot", "dash"], "dot"),
+      k: oneOf<LinkStyle>(l.k, ["bar", "solid", "dot", "dash", "tick"], "dot"),
       color: hexOr(l.color, "#3A3F45"),
       ...(numOr(l.w, 0) > 0 ? { w: Math.min(60, Math.max(1, numOr(l.w, 5))) } : {}),
     }));
@@ -392,8 +410,7 @@ export function parseMap(raw: unknown): MetroMap {
   /* 범례 항목을 가리키는 이름 */
   const item = (k: unknown) =>
     kind(k) ||
-    k === "wip" ||
-    k === "walk" ||
+    isAuto(String(k)) ||
     add.some((x: LegendMark) => x.id === k) ||
     M.express.some((e) => "e-" + e.id === k) ||
     M.lines.some((l) => "l-" + l.id === k);

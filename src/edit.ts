@@ -7,6 +7,7 @@ import { reattach, removeVertex, ride, riders, twins } from "./riders";
 import { COLLECTIONS, app, commit, getItem, lineOf, onlySelected, pathOf } from "./state";
 import { scheduleSave } from "./storage";
 import { placeName } from "./text";
+import { pruneThru } from "./thru";
 import { clone, uid } from "./util";
 
 export function removeSelected() {
@@ -49,6 +50,7 @@ export function removeSelected() {
     return false;
   });
   pruneLinks();
+  pruneThru();
   app.sel = [];
   app.vertex = null;
   if (!lineOf(app.lineId)) app.lineId = app.map.lines[0]?.id;

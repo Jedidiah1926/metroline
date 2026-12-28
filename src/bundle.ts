@@ -122,10 +122,10 @@ function touching(s: Station): Hit[] {
   return H;
 }
 
-/* 점 하나로 된 환승 캡슐 */
 /** 노선마다 색 점을 넣는 표시인지. 캡슐과 이음 고리가 그렇다. */
 export const hasDots = (s: Station) => s.mk == "cap" || s.mk == "bar";
 
+/* 점 하나로 된 환승 캡슐 */
 const isHub = (s: Station) => hasDots(s) && s.pts.length == 1;
 
 function keyOf(old?: unknown[]): unknown[] | null {
@@ -766,6 +766,7 @@ const parallel = (a: number, b: number) => Math.abs(Math.sin(a - b)) < 0.2;
 function spotsAt(p: Point | Vec, skip: string[] = []): Spot[] {
   const by = new Map<string, Hit[]>();
   for (const h of hostsOf(p, app.map, 4)) by.set(h.q.line!, [...(by.get(h.q.line!) || []), h]);
+  if (!by.size) return [];
   const all = app.map.lines.flatMap((l): Spot[] => {
       const H = by.get(l.id);
       if (!H) return [];

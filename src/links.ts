@@ -1,5 +1,5 @@
-import type { Link, LinkStyle, Station, Vec } from "./types";
-import { markerPts, scaleOf } from "./bundle";
+import type { Link, LinkStyle, MetroMap, Station, Vec } from "./types";
+import { markerPts, once, perDraw, scaleOf } from "./bundle";
 import { refresh } from "./panel";
 import { app, commit, onlySelected } from "./state";
 import { scheduleSave } from "./storage";
@@ -11,8 +11,10 @@ import { clone, round1, round2, uid } from "./util";
 
 export const LINK_STYLES: [LinkStyle, string][] = [
   ["bar", "대롱"],
+  ["solid", "실선"],
   ["dot", "동그란 점선"],
   ["dash", "짧은 점선"],
+  ["tick", "촘촘한 점선"],
 ];
 
 /** 이음 고리의 치수. 굵기 13인 선에서의 값이다. */
@@ -65,22 +67,25 @@ export function jointOf(l: Link): Joint | null {
     len: d,
     u: [(q[0] - p[0]) / d, (q[1] - p[1]) / d],
     z,
-    w: l.w ?? round1((l.k == "bar" ? BAR.w : 5) * z),
+    w: l.w ?? round1((l.k == "bar" ? BAR.w : l.k == "solid" ? 4 : l.k == "tick" ? 6.5 : 5) * z),
   };
 }
 
 const cut = (j: Joint, from: number, to: number) =>
   `M${round1(j.p[0] + j.u[0] * from)} ${round1(j.p[1] + j.u[1] * from)}L${round1(j.p[0] + j.u[0] * to)} ${round1(j.p[1] + j.u[1] * to)}`;
 
-/** 역 표시보다 먼저 그리는 부분: 대롱의 테두리나 점선. */
+/** 역 표시보다 먼저 그리는 부분: 대롱의 테두리나 실선, 점선. */
 export function linkUnder(l: Link): string {
   const j = jointOf(l);
   if (!j) return "";
   const { len, w, z } = j;
   if (l.k == "bar")
     return `<path d="${cut(j, 0, len)}" stroke="#000" stroke-width="${round2(w)}" stroke-linecap="round"/>`;
-  const from = edgeOf(j.a)[0] + 3 * z,
-    to = len - edgeOf(j.b)[0] - 3 * z;
+  if (l.k == "solid") return `<path d="${cut(j, 0, len)}" stroke="${l.color}" stroke-width="${round2(w)}"/>`;
+  /* 촘촘한 점선은 고리에 바로 붙인다 */
+  const space = l.k == "tick" ? 0 : 3 * z,
+    from = edgeOf(j.a)[0] + space,
+    to = len - edgeOf(j.b)[0] - space;
   if (to - from < w) return "";
   if (l.k == "dot") {
     /* 양 끝에 점이 꼭 오게 간격을 맞춘다 */
@@ -88,9 +93,11 @@ export function linkUnder(l: Link): string {
       n = Math.max(1, Math.round(L / (w * 1.9)));
     return `<path d="${cut(j, from + w / 2, to - w / 2 + 0.1)}" stroke="${l.color}" stroke-width="${round2(w)}" stroke-linecap="round" stroke-dasharray="0 ${round2(L / n)}"/>`;
   }
-  const n = Math.max(1, Math.round(((to - from) / w + 1) / 2.6)),
-    d = (to - from) / (n + (n - 1) * 0.65);
-  return `<path d="${cut(j, from, to)}" stroke="${l.color}" stroke-width="${round2(w)}" stroke-dasharray="${round2(d)} ${round2(d * 0.65)}"/>`;
+  /* 토막의 길이와, 토막에 견준 틈 */
+  const [long, open] = l.k == "tick" ? [0.5, 1] : [1.6, 0.65],
+    n = Math.max(1, Math.round(((to - from) / w / long + open) / (1 + open))),
+    d = (to - from) / (n + (n - 1) * open);
+  return `<path d="${cut(j, from, to)}" stroke="${l.color}" stroke-width="${round2(w)}" stroke-dasharray="${round2(d)} ${round2(d * open)}"/>`;
 }
 
 /** 역 표시 위에 덧그려 두 고리의 속을 하나로 트는 부분. */
@@ -129,11 +136,11 @@ export function startLink(k: LinkStyle) {
   refresh();
 }
 
-/* 대롱이 닿는 역은 색 점이 든 고리로 바꾼다. 여러 노선의 캡슐은 그대로 둔다 */
+/* 대롱이나 실선, 촘촘한 점선이 닿는 역은 색 점이 든 고리로 바꾼다. 여러 노선의 캡슐은 그대로 둔다 */
 function fitEnds(l: Link) {
   for (const s of [stationOf(l.a), stationOf(l.b)]) {
     if (!s) continue;
-    if (l.k == "bar" && s.mk != "cap") s.mk = "bar";
+    if (l.k == "bar" ? s.mk != "cap" : (l.k == "solid" || l.k == "tick") && s.mk == "dot") s.mk = "bar";
     tidyName(s, true);
   }
 }
@@ -150,7 +157,10 @@ export function connect(a: string, b: string, k: LinkStyle) {
   if (l) {
     l.k = k;
     delete l.w;
-  } else app.map.links.push((l = { id: uid(), a, b, k, color: "#3A3F45" }));
+  } else
+    app.map.links.push(
+      (l = { id: uid(), a, b, k, color: k == "solid" || k == "tick" ? "#000000" : "#3A3F45" }),
+    );
   fitEnds(l);
   app.sel = [{ t: "lk", id: l.id }];
   app.tab = "prop";
@@ -193,9 +203,17 @@ export function copyLinks(ids: Map<string, string>) {
   }
 }
 
-/** 이름이 피해야 할 통로들. */
-export const linkSegments = () =>
-  app.map.links.flatMap((l) => {
+/** 이름이 피해야 할 통로들. 한 번 그리는 동안에는 한 번만 센다. */
+export function linkSegments() {
+  if (!found) perDraw.push((found = new Map()));
+  return once(found, app.map, segments);
+}
+
+type Segment = { a: Vec; b: Vec; r: number };
+let found: Map<MetroMap, Segment[]> | null = null;
+
+const segments = (m: MetroMap) =>
+  m.links.flatMap((l): Segment[] => {
     const j = jointOf(l);
     return j ? [{ a: j.p, b: j.q, r: j.w / 2 + 2 }] : [];
   });
