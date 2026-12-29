@@ -216,6 +216,8 @@ export function parseMap(raw: unknown): MetroMap {
     bg: hexOr(o.bg, "#FFFFFF"),
     ...(o.halo ? { halo: true } : {}),
     ...(o.wipc ? { wipc: true } : {}),
+    ...(numOr(o.nw, 0) > 0 ? { nw: Math.min(900, Math.max(100, numOr(o.nw, 700))) } : {}),
+    ...(numOr(o.dz, 0) > 0 ? { dz: Math.min(120, Math.max(20, numOr(o.dz, 100))) } : {}),
   };
   M.logos = (Array.isArray(o.logos) ? o.logos : [])
     .filter(
@@ -321,6 +323,7 @@ export function parseMap(raw: unknown): MetroMap {
       bold: !!x.bold,
       ...(numOr(x.rot, 0) ? { rot: Math.min(90, Math.max(-90, numOr(x.rot, 0))) } : {}),
       ic: Array.isArray(x.ic) ? [...new Set(x.ic)].filter(kind) : [],
+      ...(x.fk ? { fk: true } : {}),
       ...lineIds("skip", x.skip),
       ...lineIds("ord", x.ord),
       ...lineIds("join", x.join),
@@ -354,6 +357,8 @@ export function parseMap(raw: unknown): MetroMap {
     it: !!t.it,
     wt: numOr(t.wt, 400),
     ...(numOr(t.rot, 0) ? { rot: numOr(t.rot, 0) } : {}),
+    ...(M.lines.some((l) => l.id === t.n) ? { n: t.n } : {}),
+    ...(numOr(t.es, 0) > 0 ? { es: Math.min(150, Math.max(20, numOr(t.es, 100))) } : {}),
   }));
   const g = o.legend || {};
   M.legend = {
@@ -396,10 +401,12 @@ export function parseMap(raw: unknown): MetroMap {
       id: s(l.id) || uid(),
       a: l.a,
       b: l.b,
-      k: oneOf<LinkStyle>(l.k, ["bar", "solid", "dot", "dash", "tick"], "dot"),
+      k: oneOf<LinkStyle>(l.k, ["bar", "open", "solid", "dot", "dash", "tick"], "dot"),
       color: hexOr(l.color, "#3A3F45"),
       ...(numOr(l.w, 0) > 0 ? { w: Math.min(60, Math.max(1, numOr(l.w, 5))) } : {}),
-      ...(l.k == "bar" && numOr(l.e, 0) > 0 ? { e: Math.min(20, Math.max(0.5, numOr(l.e, 2.6))) } : {}),
+      ...((l.k == "bar" || l.k == "open") && numOr(l.e, 0) > 0
+        ? { e: Math.min(20, Math.max(0.5, numOr(l.e, 2.6))) }
+        : {}),
     }));
   const add = (Array.isArray(g.add) ? g.add : [])
     .filter((x: Raw) => /^x-\w+$/.test(x?.id))

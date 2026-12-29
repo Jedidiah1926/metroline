@@ -113,6 +113,18 @@ const ACTIONS: Record<string, () => void> = {
     toast("번호를 놓을 곳을 누르세요");
   },
   signs: signEnds,
+  nametag() {
+    const s = app.sel[0];
+    if (s?.t != "line") return;
+    setTool("lab");
+    app.tagLine = s.id;
+    toast("이름표를 놓을 곳을 누르세요");
+  },
+  pass() {
+    if (!app.draft) return;
+    app.draft.pass = !app.draft.pass;
+    drawToolStrip();
+  },
   fin() {
     finishDraft();
   },

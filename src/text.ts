@@ -1,8 +1,8 @@
 import type { Box, Icon, Label, MetroMap, Slab, Station, TextRun, Turn, Vec } from "./types";
 import { markerPts, marksOf, once, perDraw, scaleOf } from "./bundle";
 import { hostsOf } from "./geometry";
-import { iconRatio, underWork } from "./icons";
-import { app } from "./state";
+import { iconRatio, signText, underWork } from "./icons";
+import { app, lineOf } from "./state";
 import { halfWidth } from "./thru";
 import { FONT, round1 } from "./util";
 
@@ -65,8 +65,9 @@ export function stationText(s: Station): TextRun[] {
       r.push({ t, s: z, w, c: c || ink, x, y, a: s.al, ...(rot && { rot }), ...(o && { o }) });
     }
   };
-  add(s.ko, s.size, 700);
-  add(s.koSub, b * 0.9, 700);
+  const nw = app.map.nw ?? 700;
+  add(s.ko, s.size, nw);
+  add(s.koSub, b * 0.9, nw);
   add(s.en, b, s.bold ? 600 : 400);
   add(s.enSub, b * 0.74, 400);
   add(s.note, b * 0.92, 700, "#FA1E0E");
@@ -76,10 +77,36 @@ export function stationText(s: Station): TextRun[] {
 export function labelText(l: Label): TextRun[] {
   const base = { s: l.size, w: l.wt, c: l.color, x: l.x, a: l.al },
     r: TextRun[] = [];
-  if (l.ko) r.push({ ...base, t: l.ko, y: l.y });
-  if (l.en) r.push({ ...base, t: l.en, y: l.y + (l.ko ? l.size : 0), i: l.it });
+  let y = l.y;
+  const add = (text: string, s: number, i?: boolean) => {
+    for (const t of text.split("\n")) {
+      if (!t) continue;
+      const last = r.at(-1);
+      if (last) y += last.s * 0.25 + s * 0.75;
+      r.push({ ...base, t, y, s, ...(i != null && { i }) });
+    }
+  };
+  add(l.ko, l.size);
+  add(l.en, (l.size * (l.es ?? 100)) / 100, l.it);
   if (l.rot) for (const t of r) t.rot = { a: l.rot, x: l.x, y: l.y };
   return r;
+}
+
+/** 글자 앞에 붙는 노선 번호의 자리와 크기. */
+export function labelSign(l: Label) {
+  const n = l.n ? lineOf(l.n) : undefined,
+    b = n && boxOf(labelText(l));
+  if (!n || !b) return null;
+  const z = round1(l.size * 1.4);
+  return { l: n, x: round1(b.x - l.size * 0.35 - z / 2), y: round1(b.y + b.h / 2), z };
+}
+
+/** 그 번호의 글자. */
+export function labelSignText(l: Label): TextRun[] {
+  const s = labelSign(l);
+  return s
+    ? signText(s.l, s.x, s.y, s.z).map((t) => (l.rot ? { ...t, rot: { a: l.rot, x: l.x, y: l.y } } : t))
+    : [];
 }
 
 export function boxOf(T: TextRun[]): Box | null {
@@ -152,7 +179,13 @@ export function stationBox(s: Station): Box | null {
 }
 
 export const labelSlab = (l: Label): Slab | null => {
-  const b = boxOf(labelText(l));
+  let b = boxOf(labelText(l));
+  const s = labelSign(l);
+  if (b && s) {
+    const x = s.x - s.z / 2,
+      y = Math.min(b.y, s.y - s.z / 2);
+    b = { x, y, w: b.x + b.w - x, h: Math.max(b.y + b.h, s.y + s.z / 2) - y };
+  }
   return b && l.rot ? { ...b, rot: { a: l.rot, x: l.x, y: l.y } } : b;
 };
 

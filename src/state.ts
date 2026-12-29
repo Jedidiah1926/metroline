@@ -36,6 +36,8 @@ export const app: {
   /** 지금 그리는 노선 */
   lineId: string | undefined;
   iconKind: string;
+  /** 이름표를 놓으려는 노선 */
+  tagLine?: string;
   draft: Draft | null;
   /** 포인터를 따라다니는 다음 점 */
   ghost: SnapPoint | null;

@@ -37,7 +37,7 @@ main{grid-area:s;position:relative;overflow:hidden;background:var(--desk)}
 #zoom button{height:36px;min-width:36px;padding:0 6px;font-size:13px}#zoom button:hover{background:var(--soft)}
 #act{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);display:flex;gap:6px}
 #act button{background:var(--sel);color:light-dark(#fff,#0c0d0f);height:40px;padding:0 16px;border-radius:8px;font-weight:600;white-space:nowrap}
-#act button+button{background:var(--panel);color:var(--ink)}
+#act button+button{background:var(--panel);color:var(--ink)}#act button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 aside{grid-area:p;border-left:1px solid var(--rule);display:flex;flex-direction:column;min-height:0}
 #tabs{display:flex;border-bottom:1px solid var(--rule);flex:none}
 #tabs button{flex:1;height:44px;font-weight:600;color:var(--ink2);border-bottom:3px solid transparent}

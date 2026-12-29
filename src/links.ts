@@ -11,6 +11,7 @@ import { clone, round1, round2, uid } from "./util";
 
 export const LINK_STYLES: [LinkStyle, string][] = [
   ["bar", "대롱"],
+  ["open", "비치는 대롱"],
   ["solid", "실선"],
   ["dot", "동그란 점선"],
   ["dash", "짧은 점선"],
@@ -19,6 +20,9 @@ export const LINK_STYLES: [LinkStyle, string][] = [
 
 /** 이음 고리의 치수. 굵기 13인 선에서의 값이다. */
 export const BAR = { out: 13.4, in: 10.8, dot: 6.3, w: 13, edge: 2.6 };
+
+/** 검은 테두리를 두른 통로인지 */
+export const isTube = (k: LinkStyle) => k == "bar" || k == "open";
 
 const stationOf = (id: string) => app.map.stations.find((s) => s.id == id);
 
@@ -69,13 +73,22 @@ export function jointOf(l: Link): Joint | null {
     len: d,
     u: [(q[0] - p[0]) / d, (q[1] - p[1]) / d],
     z,
-    e: l.e ?? round1(BAR.edge * z),
-    w: l.w ?? round1((l.k == "bar" ? BAR.w : l.k == "solid" ? 4 : l.k == "tick" ? 6.5 : 5) * z),
+    e: l.e ?? round1((l.k == "open" && a.mk == "cap" && b.mk == "cap" ? 4.5 : BAR.edge) * z),
+    /* 비치는 대롱은 역의 테두리와 나란히 이어지게 역만큼 굵게 */
+    w:
+      (l.w ?? (l.k == "open" ? round1(2 * Math.min(edgeOf(a)[0], edgeOf(b)[0])) : 0)) ||
+      round1((l.k == "bar" ? BAR.w : l.k == "solid" ? 4 : l.k == "tick" ? 6.5 : 5) * z),
   };
 }
 
 const cut = (j: Joint, from: number, to: number) =>
   `M${round1(j.p[0] + j.u[0] * from)} ${round1(j.p[1] + j.u[1] * from)}L${round1(j.p[0] + j.u[0] * to)} ${round1(j.p[1] + j.u[1] * to)}`;
+
+/* 비치는 대롱의 두 테두리 */
+function rails(j: Joint) {
+  const h = Math.max(0, (j.w - j.e) / 2);
+  return [h, -h].map((o) => cut({ ...j, p: [j.p[0] - j.u[1] * o, j.p[1] + j.u[0] * o] }, 0, j.len)).join("");
+}
 
 /** 역 표시보다 먼저 그리는 부분: 대롱의 테두리나 실선, 점선. */
 export function linkUnder(l: Link): string {
@@ -84,6 +97,7 @@ export function linkUnder(l: Link): string {
   const { len, w, z } = j;
   if (l.k == "bar")
     return `<path d="${cut(j, 0, len)}" stroke="#000" stroke-width="${round2(w)}" stroke-linecap="round"/>`;
+  if (l.k == "open") return `<path d="${rails(j)}" stroke="#000" stroke-width="${round2(j.e)}"/>`;
   if (l.k == "solid") return `<path d="${cut(j, 0, len)}" stroke="${l.color}" stroke-width="${round2(w)}"/>`;
   /* 촘촘한 점선은 고리에 바로 붙인다 */
   const space = l.k == "tick" ? 0 : 3 * z,
@@ -115,7 +129,9 @@ export function linkOver(l: Link): string {
     : "";
 }
 
-export const jointData = (j: Joint) => cut(j, 0, j.len);
+/** 통로를 누를 수 있는 자리. 비치는 대롱은 속의 노선을 가리지 않게 테두리만. */
+export const jointData = (j: Joint, l: Link) => (l.k == "open" ? rails(j) : cut(j, 0, j.len));
+export const jointGrip = (j: Joint, l: Link) => (l.k == "open" ? j.e : j.w);
 
 /** 이 역에 이어진 통로들과 건너편 역. */
 export const linksAt = (s: Station) =>
@@ -143,7 +159,7 @@ export function startLink(k: LinkStyle) {
 function fitEnds(l: Link) {
   for (const s of [stationOf(l.a), stationOf(l.b)]) {
     if (!s) continue;
-    if (l.k == "bar" ? s.mk != "cap" : (l.k == "solid" || l.k == "tick") && s.mk == "dot") s.mk = "bar";
+    if (isTube(l.k) ? s.mk != "cap" : (l.k == "solid" || l.k == "tick") && s.mk == "dot") s.mk = "bar";
     tidyName(s, true);
   }
 }

@@ -16,10 +16,12 @@ import { unevenOf } from "./align";
 import { crookedOf } from "./straight";
 import { $ } from "./dom";
 import {
+  armsOf,
   arrowSpot,
   capDots,
   cellsOf,
   mirrored,
+  passing,
   dotScale,
   linesOf,
   markerPts,
@@ -31,16 +33,18 @@ import {
 } from "./bundle";
 import { expressSvg, stopSize, trackData, trackOf } from "./express";
 import { linesAt } from "./stations";
-import { BAR, jointData, jointOf, linkOver, linkUnder } from "./links";
+import { BAR, jointData, jointGrip, jointOf, linkOver, linkUnder } from "./links";
 import { haloSvg } from "./thru";
 import { slashSvg, slashesOf } from "./transfer";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
-import { iconSvg, signLine, signText, wipColor } from "./icons";
+import { iconSvg, lineSvg, signKind, signLine, signText, wipColor, wipSvg } from "./icons";
 import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
 import {
   iconBox,
+  labelSign,
+  labelSignText,
   labelSlab,
   labelText,
   markerBox,
@@ -75,8 +79,43 @@ export const shoreOf = (c = "#FFFFFF") => mix(c, "#1F5F86", 0.35);
 
 const markerPath = (s: Station) => {
   const P = markerPts(s);
+  if (s.fk && s.mk == "cap" && P.length > 2)
+    return armsOf(P)
+      .map((k) => pathData(k.map((i) => P[i])))
+      .join("");
   return P.length > 1 ? pathData(P) : `M${P[0][0]} ${P[0][1]}h.01`;
 };
+
+/* 갈래 사이의 오목한 곳을 둥글게 메운다. h는 갈래 굵기의 절반, more는 바깥 테두리에서 안으로 들어온 만큼 */
+function webs(P: Vec[], h: number, more: number, z: number, fill: string) {
+  const A = armsOf(P);
+  return P.map((p, i) => {
+    const U = A.flatMap(([a, b]) => (a == i ? [b] : b == i ? [a] : []))
+      .map((j) => {
+        const len = Math.hypot(P[j][0] - p[0], P[j][1] - p[1]) || 1;
+        return { len, t: Math.atan2(P[j][1] - p[1], P[j][0] - p[0]) };
+      })
+      .sort((a, b) => a.t - b.t);
+    if (U.length < 2) return "";
+    return U.map((a, k) => {
+      const b = U[(k + 1) % U.length],
+        open = (b.t - a.t + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI,
+        half = open / 2;
+      if (open > 2.8 || open < 0.4) return "";
+      const reach = Math.min(a.len, b.len) * Math.tan(half) - h,
+        r = Math.min(7 * z, reach);
+      if (r < 0.5) return "";
+      const at = (t: number, side: number): string => {
+          const d = (h + r) / Math.tan(half);
+          return `${round2(p[0] + Math.cos(t) * d - Math.sin(t) * side * (h - more))} ${round2(p[1] + Math.sin(t) * d + Math.cos(t) * side * (h - more))}`;
+        },
+        /* 모서리보다 조금 안쪽에서 시작해 틈이 남지 않게 */
+        m = a.t + half,
+        c = ((h - more) / Math.sin(half)) * 0.8;
+      return `<path d="M${round2(p[0] + Math.cos(m) * c)} ${round2(p[1] + Math.sin(m) * c)}L${at(a.t, 1)}A${round2(r + more)} ${round2(r + more)} 0 0 0 ${at(b.t, -1)}Z" fill="${fill}"/>`;
+    }).join("");
+  }).join("");
+}
 
 /* 작은 점은 선 굵기에 맞춘다. 실선 위에서는 흰 점만, 점선·철도 무늬나 빈 곳에서는 테두리를 둘러 보이게 한다 */
 const smallDots = (s: Station) =>
@@ -156,6 +195,14 @@ function mapPieces(): string[] {
       app.map.links.map(linkOver).join(""),
     );
   if (on("ico")) all.push(...pieces(app.map.icons, 12, (i) => iconSvg(i.kind, i.x, i.y, i.size, i.color)));
+  if (on("lab"))
+    all.push(
+      ...pieces(app.map.labels, 24, (l) => {
+        const s = labelSign(l),
+          g = s ? iconSvg(signKind(s.l), s.x, s.y, s.z) : "";
+        return g && l.rot ? `<g${turnOf({ a: l.rot, x: l.x, y: l.y })}>${g}</g>` : g;
+      }),
+    );
   return all;
 }
 
@@ -164,13 +211,27 @@ export const mapSvg = () => mapPieces().join("");
 /* 이음 고리: 점마다 색 점이 든 고리를 그리고, 점이 여럿이면 가는 대롱으로 잇는다 */
 function barSvg(s: Station, z: number) {
   const D = capDots(s),
+    k = (app.map.dz ?? 100) / 100,
     G = s.pts.map((_, i) => D.filter((d) => d.i == i)).filter((g) => g.length),
     path = (P: Vec[], c: string, w: number) =>
       `<path d="${P.length > 1 ? pathData(P) : `M${P[0][0]} ${P[0][1]}h.01`}" fill="none" stroke="${c}" stroke-width="${round2(w * z)}" stroke-linecap="round" stroke-linejoin="round"/>`,
     far = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    /* p에서 고리의 두 끝 점 사이로 가장 가까운 자리 */
+    onto = (p: Vec, g: typeof D): Vec => {
+      const a = g[0].p,
+        b = g.at(-1)!.p,
+        l = far(a, b) ** 2,
+        t = l
+          ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l))
+          : 0;
+      return [round1(a[0] + (b[0] - a[0]) * t), round1(a[1] + (b[1] - a[1]) * t)];
+    },
     bars = G.slice(1).map((g, i) => {
-      const L = G[i].flatMap((a) => g.map((b): Vec[] => [a.p, b.p]));
-      return L.reduce((a, b) => (far(b[0], b[1]) < far(a[0], a[1]) ? b : a));
+      const L = [
+        ...G[i].map((a): Vec[] => [a.p, onto(a.p, g)]),
+        ...g.map((b): Vec[] => [onto(b.p, G[i]), b.p]),
+      ];
+      return L.reduce((a, b) => (far(b[0], b[1]) < far(a[0], a[1]) - 0.01 ? b : a));
     }),
     layer = (c: string, r: number, w: number) =>
       G.map((g) =>
@@ -183,21 +244,41 @@ function barSvg(s: Station, z: number) {
   return (
     layer("#000", BAR.out, BAR.w) +
     layer("#fff", BAR.in, BAR.w - 2 * BAR.edge) +
+    throughs(s, BAR.in * 2 * z) +
     G.flatMap((g) =>
-      g.map((d) => dotSvg(d.p, d.c, round2(g.length > 1 ? Math.min(d.r * 0.8, BAR.dot * z) : BAR.dot * z))),
+      g.map((d) =>
+        dotSvg(d.p, d.c, round2((g.length > 1 ? Math.min(d.r * 0.8, BAR.dot * z) : BAR.dot * z) * k)),
+      ),
     ).join("")
   );
 }
+
+/* 서지 않는 노선은 역 표시 속으로 지나가는 모습을 보인다. h는 흰 속의 높이 */
+const throughs = (s: Station, h: number) =>
+  passing(s)
+    .map(({ l, wip, p, u }) => {
+      const at = (k: number) => `${round2(p[0] + u[0] * k)} ${round2(p[1] + u[1] * k)}`,
+        d = `M${at(-h / 2)}L${at(h / 2)}`;
+      return wip
+        ? wipSvg(d, wipColor(l.color), l.w)
+        : lineSvg(d, l.sty == "dash" ? { ...l, sty: "solid" } : l, l.w).replaceAll(
+            ' stroke-linecap="round"',
+            "",
+          );
+    })
+    .join("");
 
 function stationSvg(s: Station): string {
   let o = "";
   const z = scaleOf(s);
   if (s.mk == "cap") {
     const q = `fill="none" stroke-linecap="round" stroke-linejoin="round" d="${markerPath(s)}"`;
+    const P = s.fk ? markerPts(s) : [],
+      web = (more: number, c: string) => (P.length > 2 ? webs(P, 17.5 * z, more, z, c) : "");
     o +=
-      `<path ${q} stroke="#000" stroke-width="${round2(35 * z)}"/><path ${q} stroke="#fff" stroke-width="${round2(26 * z)}"/>` +
+      `<path ${q} stroke="#000" stroke-width="${round2(35 * z)}"/>${web(0, "#000")}<path ${q} stroke="#fff" stroke-width="${round2(26 * z)}"/>${web(4.5 * z, "#fff")}${throughs(s, 26 * z)}` +
       capDots(s)
-        .map((d) => dotSvg(d.p, d.c, round2(d.r)))
+        .map((d) => dotSvg(d.p, d.c, round2((d.r * (app.map.dz ?? 100)) / 100)))
         .join("");
   } else if (s.mk == "bar") o += barSvg(s, z);
   else {
@@ -205,7 +286,7 @@ function stationSvg(s: Station): string {
       q = `fill="none" stroke-linecap="round" d="${markerPath(s)}"`;
     if (s.mk == "dot") o += smallDots(s);
     else if (P.length > 1)
-      o += `<path ${q} stroke="#000" stroke-width="${round2(26.5 * z)}"/><path ${q} stroke="#fff" stroke-width="${round2(17.5 * z)}"/>`;
+      o += `<path ${q} stroke="#000" stroke-width="${round2(26.5 * z)}"/><path ${q} stroke="#fff" stroke-width="${round2(17.5 * z)}"/>${throughs(s, 17.5 * z)}`;
     else
       o += `<circle cx="${P[0][0]}" cy="${P[0][1]}" r="${round2(11 * z)}" fill="#fff" stroke="#000" stroke-width="${round2(4.5 * z)}"/>`;
   }
@@ -222,7 +303,7 @@ function stationSvg(s: Station): string {
 }
 
 export const allTexts = () => [
-  ...(visible.lab === false ? [] : app.map.labels.flatMap(labelText)),
+  ...(visible.lab === false ? [] : app.map.labels.flatMap((l) => [...labelText(l), ...labelSignText(l)])),
   ...(visible.st === false ? [] : app.map.stations.flatMap((s) => [...stationText(s), ...slashesOf(s).T])),
   ...(visible.ico === false
     ? []
@@ -293,7 +374,7 @@ export function drawHits(L: ReturnType<typeof legend>) {
     for (const l of app.map.links) {
       const j = jointOf(l);
       if (j)
-        o += `<path data-t="lk" data-id="${esc(l.id)}" d="${jointData(j)}" stroke="transparent" stroke-width="${Math.max(j.w, 14 / app.view.k)}" pointer-events="stroke"/>`;
+        o += `<path data-t="lk" data-id="${esc(l.id)}" d="${jointData(j, l)}" stroke="transparent" stroke-width="${Math.max(jointGrip(j, l), 14 / app.view.k)}" pointer-events="stroke"/>`;
     }
   if (ok("lab")) for (const l of app.map.labels) R("lab", l.id, labelSlab(l));
   if (ok("st"))
@@ -457,7 +538,7 @@ export function drawOverlay() {
       const l = getItem(s),
         j = l && jointOf(l);
       if (j)
-        o += `<path d="${jointData(j)}" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>${[j.p, j.q].map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="${5 * z}" fill="${C}" pointer-events="none"/>`).join("")}`;
+        o += `<path d="${jointData(j, l!)}" stroke="${C}" stroke-width="${2 * z}" pointer-events="none"/>${[j.p, j.q].map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="${5 * z}" fill="${C}" pointer-events="none"/>`).join("")}`;
     }
     if (s.t == "ex") {
       const e = getItem(s),

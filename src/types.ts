@@ -14,14 +14,16 @@ export type SnapPoint = Point & {
   o?: Vec;
   /** 다른 노선을 따라갈 때 그 사이의 꼭짓점 */
   via?: Point[];
+  /** 앞 점에서 여기까지는 역에 서지 않고 지나간다 */
+  ns?: boolean;
 };
 
 export type Align = "start" | "middle" | "end";
 export type LineStyle = "solid" | "dash" | "rail" | "twin" | "inlay" | "pale";
 export type PathKind = "line" | "area" | "river" | "border";
 export type Marker = "dot" | "ring" | "cap" | "bar";
-/** 환승통로의 모양: 흰 대롱, 가는 실선, 동그란 점선, 짧은 점선, 굵고 촘촘한 점선 */
-export type LinkStyle = "bar" | "solid" | "dot" | "dash" | "tick";
+/** 환승통로의 모양: 흰 대롱, 속이 비치는 대롱, 가는 실선, 동그란 점선, 짧은 점선, 굵고 촘촘한 점선 */
+export type LinkStyle = "bar" | "open" | "solid" | "dot" | "dash" | "tick";
 /** 노선 번호의 모양: 색을 채운 동그라미와 네모, 흰 바탕에 색 테두리를 두른 동그라미와 네모 */
 export type SignForm = "disc" | "block" | "ring" | "box";
 export type BuiltinIcon = keyof typeof ICONS;
@@ -80,6 +82,8 @@ export interface Station {
   en: string;
   koSub: string;
   enSub: string;
+  /** 캡슐의 점들을 차례로가 아니라 가까운 것끼리 갈래로 잇는다 */
+  fk?: boolean;
   /** 빨간 안내문 */
   note: string;
   size: number;
@@ -154,6 +158,10 @@ export interface Label {
   wt: number;
   /** 기울기. 도 단위 */
   rot?: number;
+  /** 앞에 붙일 번호의 노선 id */
+  n?: string;
+  /** 둘째 줄의 크기. 백분율 */
+  es?: number;
 }
 
 export interface Legend {
@@ -245,6 +253,10 @@ export interface MetroMap {
   halo?: boolean;
   /** 건설 중인 구간을 회색 대신 노선 색으로 그릴지 */
   wipc?: boolean;
+  /** 역 이름의 굵기. 없으면 700 */
+  nw?: number;
+  /** 환승역 안의 색 점 크기. 백분율 */
+  dz?: number;
   lines: Line[];
   paths: MapPath[];
   stations: Station[];
@@ -294,12 +306,15 @@ export interface Draft {
   k: PathKind;
   line?: string;
   color?: string;
-  pts: Point[];
+  pts: SnapPoint[];
   rect?: boolean;
   closed?: boolean;
   /** 이어서 그리는 기존 구간 */
   ext?: string;
   rev?: boolean;
+  /** 새로 그리는 곳 전체가 역에 서지 않는지, 닫는 구간만 그런지 */
+  pass?: boolean;
+  shut?: boolean;
 }
 
 /** 화면에 그릴 글자 한 줄. */

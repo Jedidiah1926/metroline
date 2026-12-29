@@ -193,7 +193,7 @@ export function usedIcons(): { k: string; c?: string }[] {
   });
 }
 
-const dotted = (l: Link) => l.k != "bar" && l.k != "solid";
+const dotted = (l: Link) => l.k != "bar" && l.k != "open" && l.k != "solid";
 
 export const LOGO_SRC = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/;
 
