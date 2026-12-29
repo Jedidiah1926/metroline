@@ -47,6 +47,11 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  /* 노선을 그리다 Alt를 눌렀다 떼면 브라우저 메뉴로 넘어가지 않게 */
+  if (e.key == "Alt" && app.tool == "line") {
+    e.preventDefault();
+    return;
+  }
   if (inp) {
     if (e.key == "Enter") focus!.blur();
     return;

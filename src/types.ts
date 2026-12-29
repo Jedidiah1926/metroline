@@ -14,6 +14,8 @@ export type SnapPoint = Point & {
   o?: Vec;
   /** 다른 노선을 따라갈 때 그 사이의 꼭짓점 */
   via?: Point[];
+  /** 앞 점에서 여기까지는 역에 서지 않고 지나간다 */
+  ns?: boolean;
 };
 
 export type Align = "start" | "middle" | "end";
@@ -304,12 +306,15 @@ export interface Draft {
   k: PathKind;
   line?: string;
   color?: string;
-  pts: Point[];
+  pts: SnapPoint[];
   rect?: boolean;
   closed?: boolean;
   /** 이어서 그리는 기존 구간 */
   ext?: string;
   rev?: boolean;
+  /** 새로 그리는 곳 전체가 역에 서지 않는지, 닫는 구간만 그런지 */
+  pass?: boolean;
+  shut?: boolean;
 }
 
 /** 화면에 그릴 글자 한 줄. */

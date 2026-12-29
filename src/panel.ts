@@ -129,7 +129,7 @@ function propsHtml() {
  <h3>그리기</h3>${checkField("o-octo", "45° 각도에 맞추기", options.octo)}${checkField("o-grid", "10px 격자에 맞추기", options.grid)}${checkField("o-glue", "맞닿은 꼭짓점 함께 옮기기", options.glue)}
  <h3>내 로고</h3><p class="n">고속열차나 회사 로고를 올려 아이콘처럼 쓸 수 있어요. 배경이 투명한 PNG나 SVG가 가장 깔끔해요.</p>${app.map.logos.map((l) => `<div class="row"><button class="m" data-uselogo="${l.id}" title="지도에 놓기">${iconLabel(l.id)}</button><button class="b d" data-rmlogo="${l.id}" aria-label="${esc(l.name)} 로고 삭제">삭제</button></div>`).join("")}<div class="bs">${button("logo", "로고 이미지 올리기")}</div>
  <h3>밑그림</h3><p class="n">사진이나 스케치를 깔고 따라 그릴 수 있어요. 저장하거나 내보낼 때는 빠져요.</p>${app.underlay ? rangeField("o-under", "진하기", app.underlay.o, 0.05, 1, 0.05) : ""}<div class="bs">${button("img", app.underlay ? "이미지 바꾸기" : "이미지 깔기")}${app.underlay ? button("noimg", "빼기") : ""}</div>
- <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
+ <h3>손에 익히기</h3><dl><dt>끌기</dt><dd>빈 곳은 범위 선택, 고른 노선은 구간이 평행 이동</dd><dt>Space</dt><dd>누른 채 끌면 화면 이동. 터치는 두 손가락</dd><dt>파란 점</dt><dd>끌면 꼭짓점 추가</dd><dt>Shift</dt><dd>누르는 동안 이미 고른 것에 더하기</dd><dt>Alt</dt><dd>누르는 동안 맞춤 끄기. 노선을 그릴 때는 지나는 역에 서지 않기</dd><dt>Ctrl+D</dt><dd>복제</dd><dt>Delete</dt><dd>고른 것 지우기</dd></dl>`;
   if (s.t == "st") {
     const o = getItem(s)!;
     return `<h2>역</h2>${transferPlan(o) ? `<div class="bs">${button("transfer", "환승역으로 만들기", "k")}</div>` : ""}${app.map.stations.length > 1 ? `<div class="bs">${button("gather", "다른 역과 합치기")}</div>` : ""}${stationOrder(o)}${linesField("ko", "역 이름 (엔터로 줄 바꿈)", o.ko)}${linesField("en", "영문 이름", o.en)}<div class="g">${field("koSub", "부역명", o.koSub)}${field("enSub", "영문 부역명", o.enSub)}</div>${field("note", "빨간 안내문", o.note, "text", 'placeholder="(외선순환 정차)"')}
@@ -444,7 +444,7 @@ export function drawToolStrip() {
   if (app.draft && !a.hidden)
     a.innerHTML =
       (app.draft.pts.length > 1 ? `<button data-a="fin">그리기 끝내기</button>` : "<i></i>") +
-      `<button data-a="cancel">취소</button>`;
+      `${app.draft.k == "line" && app.map.stations.length ? `<button data-a="pass" aria-pressed="${!!app.draft.pass}">역에 안 서기</button>` : ""}<button data-a="cancel">취소</button>`;
   const s = $("#strip");
   s.hidden = app.tool != "line" && app.tool != "ico";
   if (!iconKinds().includes(app.iconKind)) app.iconKind = "air";
@@ -487,7 +487,9 @@ export function refresh() {
               ? "작은 동그라미를 누르면 서는 역이 바뀌고, 선을 끌면 간격이 바뀌어요"
               : app.tool == "sel" && onlySelected("leg") && !itemOf()
                 ? "항목을 한 번 더 누르면 그것만 옮기고 고칠 수 있어요"
-                : HINT[app.tool] || "";
+                : app.draft && app.tool == "line"
+                  ? `마지막 점을 한 번 더 누르면 끝나요${matchMedia("(hover: hover)").matches ? ". Alt를 누른 채 찍으면 지나는 역에 서지 않아요" : ""}`
+                  : HINT[app.tool] || "";
   document
     .querySelectorAll<HTMLElement>("[data-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool == app.tool)));

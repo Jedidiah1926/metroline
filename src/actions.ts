@@ -120,6 +120,11 @@ const ACTIONS: Record<string, () => void> = {
     app.tagLine = s.id;
     toast("이름표를 놓을 곳을 누르세요");
   },
+  pass() {
+    if (!app.draft) return;
+    app.draft.pass = !app.draft.pass;
+    drawToolStrip();
+  },
   fin() {
     finishDraft();
   },

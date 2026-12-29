@@ -146,8 +146,13 @@ export const tidyMoved = (was: Map<string, string>) =>
 /** 노선이 만나는 곳에 있거나 바로 옆에 있는 보통 역의 새 자리. 아니면 null. */
 export function crossingOf(s: Station): Vec | null {
   if (s.mk != "dot" || s.pts.length > 1) return null;
-  const p: Vec = [s.pts[0][0], s.pts[0][1]],
-    c = crossingNear(p, app.map, 14);
+  const p: Vec = [s.pts[0][0], s.pts[0][1]];
+  /* 다른 노선은 지나가기만 하면 환승역이 아니다 */
+  if (s.skip?.length) {
+    const on = new Set(hostsOf(p, app.map, 14).map((h) => h.q.line!));
+    if ([...on].filter((l) => !s.skip!.includes(l)).length < 2) return null;
+  }
+  const c = crossingNear(p, app.map, 14);
   return c ? roundVec(c) : linesAt(p) > 1 ? p : null;
 }
 
@@ -172,14 +177,36 @@ export function linkCrossings(S: Station[]) {
   return n;
 }
 
-/** 새로 그린 노선이 지나는 역들을 환승역으로 바꾼다. was는 그리기 전부터 노선이 만나던 역들. */
-export function linkPath(q: MapPath, was: Station[]) {
+/** 노선을 그리기 전의 모습: 이미 노선이 만나던 역들과, 이 노선이 벌써 지나던 역들. */
+export const beforePath = (line?: string) => ({
+  met: app.map.stations.filter(crossingOf),
+  had: app.map.stations.filter((s) => linesOf(s).some((l) => l.id == line)),
+});
+
+/**
+ * 새로 그린 노선이 지나는 역들을 환승역으로 바꾼다.
+ * pass는 q의 구간마다 역에 서지 않고 지나갈지. 그런 구간의 역은 그대로 두고 새 노선을 서지 않는 노선으로 적는다.
+ */
+export function linkPath(q: MapPath, { met: was, had }: ReturnType<typeof beforePath>, pass: boolean[] = []) {
   const on = app.map.stations.filter((s) => s.pts.some((p) => hostsOf(p, { paths: [q] }, 14).length)),
-    n = linkCrossings(on.filter((s) => !was.includes(s)));
+    by = pass.some(Boolean) ? on.filter((s) => !had.includes(s) && passesBy(s, q, pass)) : [],
+    n = linkCrossings(on.filter((s) => !was.includes(s) && !by.includes(s)));
+  for (const s of by)
+    if (s.pts.some((p) => hostsOf(p, { paths: [q] }, 4).length) && linesOf(s).length > 1)
+      s.skip = [...(s.skip ?? []), q.line!];
   /* 노선이 옆으로 늘어나 가려진 이름을 비켜 놓는다 */
   for (const s of on) tidyName(s, true);
-  if (n) toast(`노선이 만나는 역 ${n}개를 환승역으로 바꿨어요`);
+  if (by.length) toast(`역 ${by.length}개는 서지 않고 지나가요. 역의 "서는 노선"에서 바꿀 수 있어요`);
+  else if (n) toast(`노선이 만나는 역 ${n}개를 환승역으로 바꿨어요`);
 }
+
+/* 역이 놓인 구간이 모두 지나가는 구간인지 */
+const passesBy = (s: Station, q: MapPath, pass: boolean[]) =>
+  s.pts.every((p) =>
+    hostsOf(p, { paths: [q] }, 14).every((h) =>
+      h.v != null ? pass[h.v] !== false && pass[(h.v - 1 + pass.length) % pass.length] !== false : pass[h.i],
+    ),
+  );
 
 /** 고른 역들 가운데 노선이 만나는 곳의 역을 한꺼번에 환승역으로. */
 export function linkSelected() {
@@ -246,6 +273,8 @@ export function makeTransfer() {
   absorb(s, rest);
   moveTo(s, plan);
   s.mk = "cap";
+  /* 지나가기만 하던 노선도 이제 선다 */
+  if (linesOf(s).filter((l) => !s.skip?.includes(l.id)).length < 2) delete s.skip;
   hold(s, had);
   tidyName(s, true);
   refresh();

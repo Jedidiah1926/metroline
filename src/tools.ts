@@ -21,7 +21,16 @@ import { select } from "./pointer";
 import { legend } from "./legend";
 import { drawOverlay } from "./render";
 import { seenAt, snapDraw, snapStation } from "./snap";
-import { NEW_NAME, crossingOf, linesAt, linkCrossings, linkPath, snapStop, tidyName } from "./stations";
+import {
+  NEW_NAME,
+  beforePath,
+  crossingOf,
+  linesAt,
+  linkCrossings,
+  linkPath,
+  snapStop,
+  tidyName,
+} from "./stations";
 import { app, commit, lineOf, locked, pathOf, visible } from "./state";
 import { scheduleSave } from "./storage";
 import { inSlab, markerBox, nameSlab } from "./text";
@@ -160,7 +169,7 @@ function hover(e: MouseEvent) {
   drawOverlay();
 }
 
-export function addPath(o: Pick<MapPath, "k" | "line" | "pts" | "closed">) {
+export function addPath(o: Pick<MapPath, "k" | "line" | "pts" | "closed">, pass?: boolean[]) {
   const p: MapPath = {
     id: uid(),
     name: { area: "땅", river: "강", border: "경계", line: "" }[o.k],
@@ -178,9 +187,9 @@ export function addPath(o: Pick<MapPath, "k" | "line" | "pts" | "closed">) {
       p.name = "호수";
     }
   }
-  const was = app.map.stations.filter(crossingOf);
+  const was = beforePath(p.line);
   app.map.paths.push(p);
-  if (p.k == "line") linkPath(p, was);
+  if (p.k == "line") linkPath(p, was, pass);
   app.tool = "sel";
   svg.style.cursor = "default";
   select({ t: "path", id: p.id });
@@ -208,9 +217,11 @@ export function finishDraft(quiet?: boolean) {
   if (!d) {
     return;
   }
-  const P = d.pts
-    .filter((p, i, a) => !i || p[0] != a[i - 1][0] || p[1] != a[i - 1][1])
-    .map((p) => point(p[0], p[1], p[2]));
+  const kept = d.pts.filter((p, i, a) => !i || p[0] != a[i - 1][0] || p[1] != a[i - 1][1]),
+    P = kept.map((p) => point(p[0], p[1], p[2])),
+    /* 구간마다 역에 서지 않고 지나갈지 */
+    pass = kept.slice(1).map((p) => !!(d.pass || p.ns));
+  if (d.closed) pass.push(!!(d.pass || d.shut));
   if (P.length < (d.k == "area" ? 3 : 2)) {
     if (!quiet) refresh();
     return;
@@ -219,10 +230,16 @@ export function finishDraft(quiet?: boolean) {
   if (d.ext) {
     const q = pathOf(d.ext);
     if (q) {
-      const was = app.map.stations.filter(crossingOf);
+      const was = beforePath(q.line);
+      if (d.rev) {
+        /* 닫는 구간은 뒤집어도 끝에 남는다 */
+        const last = d.closed ? pass.pop()! : null;
+        pass.reverse();
+        if (last != null) pass.push(last);
+      }
       q.pts = d.rev ? P.reverse() : P;
       q.closed = !!d.closed;
-      if (q.k == "line") linkPath(q, was);
+      if (q.k == "line") linkPath(q, was, pass);
       const t = app.tool;
       select({ t: "path", id: q.id });
       app.tool = quiet ? t : "sel";
@@ -231,7 +248,7 @@ export function finishDraft(quiet?: boolean) {
       return;
     }
   }
-  addPath({ k: d.k, line: d.line, pts: P, closed: d.k == "area" || !!d.closed });
+  addPath({ k: d.k, line: d.line, pts: P, closed: d.k == "area" || !!d.closed }, pass);
 }
 
 export function clickTool(p: Vec, e: PointerEvent) {
@@ -270,6 +287,7 @@ export function clickTool(p: Vec, e: PointerEvent) {
     const at = seenAt(l);
     if (g.close) {
       app.draft.closed = true;
+      app.draft.shut = e.altKey;
       finishDraft();
       return;
     }
@@ -282,7 +300,9 @@ export function clickTool(p: Vec, e: PointerEvent) {
     }
     if (g.via && !app.draft.pts.some((v) => v[2]))
       toast("노선을 따라 그렸어요. 곧게 이으려면 Shift를 누른 채 누르세요");
-    app.draft.pts.push(...(g.via || []), g);
+    const run = [...(g.via || []), g] as SnapPoint[];
+    if (e.altKey && app.tool == "line") for (const v of run) v.ns = true;
+    app.draft.pts.push(...run);
     app.ghost = null;
     drawOverlay();
     drawToolStrip();
