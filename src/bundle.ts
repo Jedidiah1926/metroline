@@ -1214,6 +1214,35 @@ function findMarks(s: Station): Mark[] {
 /** 역 표시를 이루는 점들. */
 export const markerPts = (s: Station): Vec[] => (hasDots(s) ? capDots(s) : marksOf(s)).map((m) => m.p);
 
+/** 서지 않는데 역 표시의 두 점 사이로 지나가는 노선들. u는 지나가는 방향. */
+export function passing(s: Station): { l: Line; wip: boolean; p: Vec; u: Vec }[] {
+  const skip = s.skip;
+  if (!skip?.length || s.mk == "dot") return [];
+  const P: { p: Vec; i?: number }[] = hasDots(s) ? capDots(s) : marksOf(s);
+  if (P.length < 2) return [];
+  return s.pts.flatMap(spotsBy).filter((x, i, A) => A.findIndex((y) => y.l == x.l && gap(y.p, x.p) < 1) == i);
+  function spotsBy(v: Point) {
+    return spotsAt(v).flatMap((x) => {
+      if (!skip!.includes(x.l.id)) return [];
+      for (let k = 1; k < P.length; k++) {
+        const a = P[k - 1],
+          b = P[k],
+          d = gap(a.p, b.p);
+        /* 떨어진 두 고리를 잇는 대롱은 그대로 둔다 */
+        if (d < 1 || (s.mk == "bar" && a.i != b.i)) continue;
+        const n = sub(b.p, a.p),
+          t = dot(sub(x.p, a.p), n) / d / d,
+          u: Vec = [-n[1] / d, n[0] / d];
+        if (t * d < 4 || (1 - t) * d < 4) continue;
+        if (Math.abs(cross(sub(x.p, a.p), n)) / d > 6) continue;
+        if (!x.ang.some((g) => Math.abs(Math.cos(g) * u[0] + Math.sin(g) * u[1]) > 0.8)) continue;
+        return [{ l: x.l, wip: x.wip, p: along(a.p, n, t), u }];
+      }
+      return [];
+    });
+  }
+}
+
 /** 갈래로 잇는 캡슐에서, 가까운 점끼리 이어 모두를 묶는 짝들. */
 export function armsOf(P: Vec[]): [number, number][] {
   const r: [number, number][] = [],

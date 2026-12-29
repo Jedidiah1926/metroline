@@ -21,6 +21,7 @@ import {
   capDots,
   cellsOf,
   mirrored,
+  passing,
   dotScale,
   linesOf,
   markerPts,
@@ -37,7 +38,7 @@ import { haloSvg } from "./thru";
 import { slashSvg, slashesOf } from "./transfer";
 import { itemOf, legend } from "./legend";
 import { hostsOf, pathData, segsOf } from "./geometry";
-import { iconSvg, signKind, signLine, signText, wipColor } from "./icons";
+import { iconSvg, lineSvg, signKind, signLine, signText, wipColor, wipSvg } from "./icons";
 import { lineSvgs } from "./pattern";
 import { app, getItem, lineOf, locked, options, visible } from "./state";
 import {
@@ -243,6 +244,7 @@ function barSvg(s: Station, z: number) {
   return (
     layer("#000", BAR.out, BAR.w) +
     layer("#fff", BAR.in, BAR.w - 2 * BAR.edge) +
+    throughs(s, BAR.in * 2 * z) +
     G.flatMap((g) =>
       g.map((d) =>
         dotSvg(d.p, d.c, round2((g.length > 1 ? Math.min(d.r * 0.8, BAR.dot * z) : BAR.dot * z) * k)),
@@ -250,6 +252,21 @@ function barSvg(s: Station, z: number) {
     ).join("")
   );
 }
+
+/* 서지 않는 노선은 역 표시 속으로 지나가는 모습을 보인다. h는 흰 속의 높이 */
+const throughs = (s: Station, h: number) =>
+  passing(s)
+    .map(({ l, wip, p, u }) => {
+      const at = (k: number) => `${round2(p[0] + u[0] * k)} ${round2(p[1] + u[1] * k)}`,
+        d = `M${at(-h / 2)}L${at(h / 2)}`;
+      return wip
+        ? wipSvg(d, wipColor(l.color), l.w)
+        : lineSvg(d, l.sty == "dash" ? { ...l, sty: "solid" } : l, l.w).replaceAll(
+            ' stroke-linecap="round"',
+            "",
+          );
+    })
+    .join("");
 
 function stationSvg(s: Station): string {
   let o = "";
@@ -259,7 +276,7 @@ function stationSvg(s: Station): string {
     const P = s.fk ? markerPts(s) : [],
       web = (more: number, c: string) => (P.length > 2 ? webs(P, 17.5 * z, more, z, c) : "");
     o +=
-      `<path ${q} stroke="#000" stroke-width="${round2(35 * z)}"/>${web(0, "#000")}<path ${q} stroke="#fff" stroke-width="${round2(26 * z)}"/>${web(4.5 * z, "#fff")}` +
+      `<path ${q} stroke="#000" stroke-width="${round2(35 * z)}"/>${web(0, "#000")}<path ${q} stroke="#fff" stroke-width="${round2(26 * z)}"/>${web(4.5 * z, "#fff")}${throughs(s, 26 * z)}` +
       capDots(s)
         .map((d) => dotSvg(d.p, d.c, round2((d.r * (app.map.dz ?? 100)) / 100)))
         .join("");
@@ -269,7 +286,7 @@ function stationSvg(s: Station): string {
       q = `fill="none" stroke-linecap="round" d="${markerPath(s)}"`;
     if (s.mk == "dot") o += smallDots(s);
     else if (P.length > 1)
-      o += `<path ${q} stroke="#000" stroke-width="${round2(26.5 * z)}"/><path ${q} stroke="#fff" stroke-width="${round2(17.5 * z)}"/>`;
+      o += `<path ${q} stroke="#000" stroke-width="${round2(26.5 * z)}"/><path ${q} stroke="#fff" stroke-width="${round2(17.5 * z)}"/>${throughs(s, 17.5 * z)}`;
     else
       o += `<circle cx="${P[0][0]}" cy="${P[0][1]}" r="${round2(11 * z)}" fill="#fff" stroke="#000" stroke-width="${round2(4.5 * z)}"/>`;
   }
