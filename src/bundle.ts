@@ -42,6 +42,8 @@ export interface Corridor {
   lines: Line[];
   off: Map<string, number>;
   pieces: Piece[];
+  /** 조각마다 A가 B의 앞(1)인지 뒤(-1)인지 */
+  rel: Map<Piece, number>;
 }
 /** 환승 캡슐의 칸 하나와 거기 들어가는 노선. */
 interface Cell {
@@ -530,14 +532,18 @@ function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: We
     cover.set(s.q.line!, c);
   }
   /* 앞(왼쪽)에 와야 할 노선이 남지 않은 것부터 고른다 */
-  const rest = [...cover.keys()].sort((a, b) => cover.get(a)!.li - cover.get(b)!.li),
-    ids: string[] = [];
-  while (rest.length) {
-    const before = (id: string) => rest.filter((o) => rel.get(id)?.get(o)?.r == -1).length,
-      next = rest.reduce((a, b) => (before(b) < before(a) ? b : a));
-    ids.push(next);
-    rest.splice(rest.indexOf(next), 1);
-  }
+  const ids: string[] = [],
+    sort = () => {
+      const rest = [...cover.keys()].sort((a, b) => cover.get(a)!.li - cover.get(b)!.li);
+      ids.length = 0;
+      while (rest.length) {
+        const before = (id: string) => rest.filter((o) => rel.get(id)?.get(o)?.r == -1).length,
+          next = rest.reduce((a, b) => (before(b) < before(a) ? b : a));
+        ids.push(next);
+        rest.splice(rest.indexOf(next), 1);
+      }
+    };
+  sort();
   const slot = new Map<string, number>(),
     seats = () => {
       slot.clear();
@@ -561,11 +567,8 @@ function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: We
           if (slot.get(a) == slot.get(b)) {
             put(a, b, 1, 0);
             put(b, a, -1, 0);
-            if (ids.indexOf(a) > ids.indexOf(b)) {
-              /* 앞에 올 노선을 앞으로 */
-              ids.splice(ids.indexOf(a), 1);
-              ids.splice(ids.indexOf(b), 0, a);
-            }
+            /* 앞에 올 노선만 옮기면 다른 노선과의 앞뒤가 깨진다 */
+            if (ids.indexOf(a) > ids.indexOf(b)) sort();
             return true;
           }
     }
@@ -606,6 +609,7 @@ function arrange(S: Seg[], pieces: Piece[], side: Map<Piece, number>, wedges: We
     lines: ids.sort((a, b) => slot.get(a)! - slot.get(b)!).map((id) => lineOf(id)!),
     off: new Map([...slot].map(([id, s]) => [id, pos[s] - zero])),
     pieces,
+    rel: new Map(pieces.map((p) => [p, side.get(p)! * (dot(p.A.u, u) > 0 ? 1 : -1)])),
   };
 }
 
@@ -1340,18 +1344,41 @@ export function setOrder(s: Station, ids: string[]) {
     loose = isHub(s) && !layout().cells.has(s),
     turned = (a: string, b: string) => !loose || was.indexOf(a) < was.indexOf(b);
   if (isHub(s)) s.ord = [...ids];
-  for (let n = ids.length ** 2; n > 0; n--) {
+  /* 길이 바뀌면 역이 따르는 길도 달라질 수 있어 자리가 잡힐 때까지 되풀이한다 */
+  for (let n = 0; n < 4; n++) {
     const c = layout().cells.get(s),
       o = c ? null : ordersAt(s)[0],
       road = c ? c.road : o && layout().corridors[o.c],
       on = c ? c.main : (o?.lines.map((l) => l.id) ?? []);
     if (!road) return;
-    const L = road.lines.map((l) => l.id).filter((l) => on.includes(l) && ids.includes(l)),
-      i = L.findIndex(
-        (l, k) => k + 1 < L.length && ids.indexOf(l) > ids.indexOf(L[k + 1]) && turned(l, L[k + 1]),
-      );
-    if (i < 0) return;
-    swapLines(layout().corridors.indexOf(road), L[i], L[i + 1]);
+    const all = road.lines.map((l) => l.id),
+      L = all.filter((l) => on.includes(l) && ids.includes(l)),
+      next = [...L];
+    for (let k = 0; k + 1 < next.length;) {
+      const [a, b] = [next[k], next[k + 1]];
+      if (ids.indexOf(a) > ids.indexOf(b) && turned(a, b)) {
+        next[k] = b;
+        next[k + 1] = a;
+        k = Math.max(0, k - 1);
+      } else k++;
+    }
+    if (next.join() == L.join()) return;
+    settle(
+      road,
+      all.map((l) => (L.includes(l) ? next[L.indexOf(l)] : l)),
+    );
+    if (loose) return;
+  }
+}
+
+/* 통로의 노선들을 order 순서로 놓는다. 둘씩만 바꾸면 앞뒤 관계가 돌고 돌아 제자리로 오므로, 모든 짝을 함께 정한다 */
+function settle(k: Corridor, order: string[]) {
+  for (const p of k.pieces) {
+    const want = order.indexOf(p.A.q.line!) < order.indexOf(p.B.q.line!) ? 1 : -1;
+    if (k.rel.get(p) == want) continue;
+    p.A.q.side = { ...p.A.q.side, [p.B.q.id]: want * (dot(p.A.u, k.u) > 0 ? 1 : -1) };
+    if (p.B.q.side)
+      p.B.q.side = Object.fromEntries(Object.entries(p.B.q.side).filter(([k]) => k != p.A.q.id));
   }
 }
 
@@ -1374,17 +1401,10 @@ export function nearLines(s: Station): Line[] {
 export function swapLines(c: number, a: string, b: string) {
   const k = layout().corridors[c];
   if (!k) return;
-  const first = k.lines.findIndex((l) => l.id == a) < k.lines.findIndex((l) => l.id == b);
-  for (const p of k.pieces) {
-    const A = p.A.q.line,
-      B = p.B.q.line;
-    if (!((A == a && B == b) || (A == b && B == a))) continue;
-    /* 지금 A가 앞이면 B를 A의 앞으로 보낸다 */
-    const after = (A == a) == first;
-    p.A.q.side = { ...p.A.q.side, [p.B.q.id]: (after ? -1 : 1) * (dot(p.A.u, k.u) > 0 ? 1 : -1) };
-    if (p.B.q.side)
-      p.B.q.side = Object.fromEntries(Object.entries(p.B.q.side).filter(([k]) => k != p.A.q.id));
-  }
+  settle(
+    k,
+    k.lines.map(({ id }) => (id == a ? b : id == b ? a : id)),
+  );
 }
 
 /* ---- 따라 그리기 ---- */
