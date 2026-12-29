@@ -1077,7 +1077,7 @@ function straighten(D: Dot[]): Dot[] {
 }
 
 function findDots(s: Station): Dot[] {
-  const D = s.pts.length > 1 && s.mk == "cap" ? straighten(dotsOn(s)) : dotsOn(s);
+  const D = s.pts.length > 1 && s.mk == "cap" && !s.fk ? straighten(dotsOn(s)) : dotsOn(s);
   if (!isHub(s) || layout().cells.has(s)) return D;
   if (!s.join) return sitBy(D, s.ord);
   /* 칸을 맞출 수 없는 둥근 모서리에서는 옆 노선이 있는 데까지 캡슐을 늘인다 */
@@ -1108,16 +1108,27 @@ function sitBy(D: Dot[], ord?: string[]): Dot[] {
   });
 }
 
+/* 한 노선이 역의 여러 점을 지나면 한 점에만 남긴다. 다른 노선이 적은 점이 먼저다 */
+function onceEach(on: Spot[][]): Spot[][] {
+  if (on.length < 2) return on;
+  const r = on.map((S) => [...S]);
+  for (const l of new Set(on.flat().map((x) => x.l))) {
+    const at = [...r.keys()].filter((i) => r[i].some((x) => x.l == l)),
+      keep = at.reduce((a, b) => (r[b].length < r[a].length ? b : a), at[0]);
+    /* 그 노선뿐인 점은 비우지 않는다 */
+    for (const i of at) if (i != keep && r[i].length > 1) r[i] = r[i].filter((x) => x.l != l);
+  }
+  return r;
+}
+
 function dotsOn(s: Station): Dot[] {
-  const on = s.pts.map((p) => spotsAt(p, s.skip)),
+  const on = onceEach(s.pts.map((p) => spotsAt(p, s.skip))),
     W = on.flat().map((x) => x.l.w),
     wide = W.length ? Math.max(...W) : 13,
     z = hubScale(wide);
   return s.pts.flatMap((v, i): Dot[] => {
     const p: Vec = [v[0], v[1]],
-      /* 옆 점이 이미 보여 주는 노선은 뺀다 */
-      rest = on[i].filter((x) => !on.some((o, j) => j != i && o.length == 1 && o[0].l == x.l)),
-      S = rest.length ? rest : on[i],
+      S = on[i],
       one = (x: Spot, at = x.p, r = 9 * z): Dot => ({ p: at, c: [x.l.color], l: x.l, r, i });
     const seats = s.pts.length == 1 && layout().cells.get(s);
     if (seats) return seats.list.map(({ l, p, r }) => ({ p, c: [l.color], l, r, i }));
@@ -1148,7 +1159,27 @@ function dotsOn(s: Station): Dot[] {
       }));
     }
     const c = meeting(S, p);
-    if (s.pts.length > 1) return [{ p: c, c: S.map((x) => x.l.color), r: 9 * z, i }];
+    if (s.pts.length > 1) {
+      /* 점이 여럿인 역: 고리는 대롱과 엇갈리게 옆으로, 캡슐은 자리가 있으면 이웃한 점 쪽으로 늘어놓는다 */
+      const o = s.pts[i ? i - 1 : 1],
+        far = gap(o, c),
+        u: Vec = far > 1 ? [(o[0] - c[0]) / far, (o[1] - c[1]) / far] : [1, 0],
+        n = Math.abs(u[1]) < 0.01 || u[1] > 0 ? right(u).map((v) => -v) : right(u),
+        step = 20 * z;
+      if (s.mk == "bar")
+        return S.map((x, k) => {
+          const [a, b] = along(c, n as Vec, (k - (S.length - 1) / 2) * step);
+          return one(x, [round1(a), round1(b)]);
+        });
+      if (far / 2 >= step * (S.length - 0.5)) {
+        const L = S.map((x, k) => {
+          const [a, b] = along(c, u, k * step);
+          return one(x, [round1(a), round1(b)]);
+        });
+        return i ? L.reverse() : L;
+      }
+      return [{ p: c, c: S.map((x) => x.l.color), r: 9 * z, i }];
+    }
     return S.map((x, k) => one(x, [c[0] + (k - (S.length - 1) / 2) * 20 * z, c[1]]));
   });
 }
@@ -1182,6 +1213,24 @@ function findMarks(s: Station): Mark[] {
 
 /** 역 표시를 이루는 점들. */
 export const markerPts = (s: Station): Vec[] => (hasDots(s) ? capDots(s) : marksOf(s)).map((m) => m.p);
+
+/** 갈래로 잇는 캡슐에서, 가까운 점끼리 이어 모두를 묶는 짝들. */
+export function armsOf(P: Vec[]): [number, number][] {
+  const r: [number, number][] = [],
+    left = new Set(P.keys());
+  left.delete(0);
+  while (left.size) {
+    let best: { a: number; b: number; d: number } | null = null;
+    for (const b of left)
+      for (let a = 0; a < P.length; a++) {
+        const d = left.has(a) ? Infinity : gap(P[a], P[b]);
+        if (!best || d < best.d - 0.01) best = { a, b, d };
+      }
+    r.push([best!.a, best!.b]);
+    left.delete(best!.b);
+  }
+  return r;
+}
 
 /** 작은 점의 배율. 굵기 13인 선에서 1이고, 선이 얇으면 점도 작아진다. */
 export const dotScale = (l?: Line) => (l ? l.w / 13 : 1);

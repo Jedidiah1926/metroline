@@ -26,7 +26,7 @@ import {
   signOf,
   underWork,
 } from "./icons";
-import { LINK_STYLES, jointOf, linksAt } from "./links";
+import { LINK_STYLES, isTube, jointOf, linksAt } from "./links";
 import { expressAt, expressOn, stopsAlong, trackOf } from "./express";
 import { segsOf } from "./geometry";
 import { type Item, SYMBOLS, itemOf, items, setNote } from "./legend";
@@ -125,7 +125,7 @@ function propsHtml() {
   }
   const s = app.sel[0];
   if (!s || !getItem(s))
-    return `<h2>지도</h2>${field("name", "지도 이름", app.map.name)}<div class="g">${field("w", "너비", app.map.w, "number", 'min="200" max="8000"')}${field("h", "높이", app.map.h, "number", 'min="200" max="8000"')}</div>${field("bg", "바탕색", app.map.bg, "color")}${checkField("halo", "역 이름 둘레에 바탕색 테두리", app.map.halo)}<p class="n">이름이 노선 위에 걸쳐도 잘 읽혀요.</p>${app.map.paths.some((p) => p.k == "line" && underWork(p)) ? wipField() : ""}
+    return `<h2>지도</h2>${field("name", "지도 이름", app.map.name)}<div class="g">${field("w", "너비", app.map.w, "number", 'min="200" max="8000"')}${field("h", "높이", app.map.h, "number", 'min="200" max="8000"')}</div>${field("bg", "바탕색", app.map.bg, "color")}${checkField("halo", "역 이름 둘레에 바탕색 테두리", app.map.halo)}<p class="n">이름이 노선 위에 걸쳐도 잘 읽혀요.</p>${app.map.stations.length ? rangeField("nw", "역 이름 굵기", app.map.nw ?? 700, 300, 800, 100) : ""}${app.map.stations.some(hasDots) ? rangeField("dz", "환승역 안의 점 크기(%)", app.map.dz ?? 100, 30, 110, 5) : ""}${app.map.paths.some((p) => p.k == "line" && underWork(p)) ? wipField() : ""}
  <h3>그리기</h3>${checkField("o-octo", "45° 각도에 맞추기", options.octo)}${checkField("o-grid", "10px 격자에 맞추기", options.grid)}${checkField("o-glue", "맞닿은 꼭짓점 함께 옮기기", options.glue)}
  <h3>내 로고</h3><p class="n">고속열차나 회사 로고를 올려 아이콘처럼 쓸 수 있어요. 배경이 투명한 PNG나 SVG가 가장 깔끔해요.</p>${app.map.logos.map((l) => `<div class="row"><button class="m" data-uselogo="${l.id}" title="지도에 놓기">${iconLabel(l.id)}</button><button class="b d" data-rmlogo="${l.id}" aria-label="${esc(l.name)} 로고 삭제">삭제</button></div>`).join("")}<div class="bs">${button("logo", "로고 이미지 올리기")}</div>
  <h3>밑그림</h3><p class="n">사진이나 스케치를 깔고 따라 그릴 수 있어요. 저장하거나 내보낼 때는 빠져요.</p>${app.underlay ? rangeField("o-under", "진하기", app.underlay.o, 0.05, 1, 0.05) : ""}<div class="bs">${button("img", app.underlay ? "이미지 바꾸기" : "이미지 깔기")}${app.underlay ? button("noimg", "빼기") : ""}</div>
@@ -144,11 +144,11 @@ function propsHtml() {
    ["ring", "고리"],
    ["cap", "환승 캡슐"],
    ["bar", "이음 고리"],
- ])}${hasDots(o) ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">${o.mk == "bar" ? "점을 추가해 다른 노선 위로 끌면 두 고리가 대롱으로 이어져요. 건너편 역의 이름이 다르면 아래에서 그 역과 이으세요." : "노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요."}</p>` : ""}${stopsHtml(o)}${linksHtml(o)}${expressHere(o)}${transferHtml(o)} <h3>이름 위치</h3><div class="dir">${DIRS.map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p><div class="f" style="font-size:13px;color:var(--ink2)">이름 기울기</div>${tilts([o])}${rangeField("rot", "각도", o.rot || 0, -90, 90, 5)}${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
+ ])}${hasDots(o) ? `<div class="bs">${button("adddot", "점 추가")}${o.pts.length > 1 ? button("rmdot", "점 빼기") + button("split", "역으로 나누기") : ""}</div><p class="n">${o.mk == "bar" ? "점을 추가해 다른 노선 위로 끌면 두 고리가 대롱으로 이어져요. 건너편 역의 이름이 다르면 아래에서 그 역과 이으세요." : "노선이 만나는 곳에 두면 노선마다 색 점이 하나씩 나와요. 점이 여러 개면 끌어서 각 노선 위에 놓으세요."}</p>${o.mk == "cap" && o.pts.length > 2 ? checkField("fk", "가까운 점끼리 갈래로 잇기 (Y자 모양)", o.fk) : ""}` : ""}${stopsHtml(o)}${linksHtml(o)}${expressHere(o)}${transferHtml(o)} <h3>이름 위치</h3><div class="dir">${DIRS.map((d) => (d ? `<button data-place="${d.slice(0, -1)}" aria-label="이름을 ${d.at(-1)} 쪽에">${d.at(-1)}</button>` : `<button data-place="auto" aria-label="이름을 겹치지 않는 쪽에" title="겹치지 않는 쪽에">자동</button>`)).join("")}</div><p class="n">지도에서 이름을 끌어 옮겨도 돼요.</p><div class="f" style="font-size:13px;color:var(--ink2)">이름 기울기</div>${tilts([o])}${rangeField("rot", "각도", o.rot || 0, -90, 90, 5)}${alignField(o.al)}${rangeField("size", "글자 크기", o.size, 12, 60)}${checkField("bold", "영문 이름 굵게", o.bold)}<div class="bs">${button("dup", "복제")}${button("del", "역 삭제", "d")}</div>`;
   }
   if (s.t == "lab") {
     const o = getItem(s)!;
-    return `<h2>지역 글자</h2>${field("ko", "이름", o.ko)}${field("en", "영문 이름", o.en)}${field("color", "색", o.color, "color")}${rangeField("size", "글자 크기", o.size, 10, 120)}${rangeField("wt", "굵기", o.wt, 300, 800, 100)}${rangeField("rot", "기울기", o.rot || 0, -90, 90, 5)}${alignField(o.al)}${checkField("it", "영문 기울임", o.it)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
+    return `<h2>지역 글자</h2>${linesField("ko", "이름 (엔터로 줄 바꿈)", o.ko)}${linesField("en", "영문 이름이나 둘째 줄", o.en)}${o.en ? rangeField("es", "둘째 줄 크기(%)", o.es ?? 100, 40, 120, 2) : ""}${app.map.lines.length ? `<label class="f">앞에 붙일 노선 번호<select id="f-n" data-f="n"><option value="">없음</option>${app.map.lines.map((l) => `<option value="${esc(l.id)}" ${l.id == o.n ? "selected" : ""}>${esc(l.ko)}</option>`).join("")}</select></label>` : ""}${field("color", "색", o.color, "color")}${rangeField("size", "글자 크기", o.size, 10, 120)}${rangeField("wt", "굵기", o.wt, 300, 800, 100)}${rangeField("rot", "기울기", o.rot || 0, -90, 90, 5)}${alignField(o.al)}${checkField("it", "영문 기울임", o.it)}<div class="bs">${button("dup", "복제")}${button("del", "삭제", "d")}</div>`;
   }
   if (s.t == "ico") {
     const o = getItem(s)!,
@@ -278,7 +278,7 @@ const nameOf = (s?: Station) => esc(s?.ko.replace(/\n/g, " ") || "이름 없는 
 /* 고른 환승통로 */
 const linkHtml = (l: Link) => {
   const j = jointOf(l);
-  return `<h2>환승통로</h2><p class="n">역을 옮기면 통로도 따라와요.</p>${j ? `<div class="bs">${[j.a, j.b].map((s) => `<button class="b" data-st="${esc(s.id)}">${nameOf(s)}</button>`).join("")}</div>` : ""}<div class="f" style="font-size:13px;color:var(--ink2)">모양</div>${segmented("k", l.k, LINK_STYLES, 3)}${l.k == "bar" ? "" : field("color", "색", l.color, "color") + swatches}${rangeField("w", l.k == "bar" ? "전체 굵기" : "굵기", j?.w ?? 5, 2, l.k == "bar" ? 40 : 20, 0.5)}${l.k == "bar" ? rangeField("e", "검은 테두리 굵기", j?.e ?? 2.6, 0.5, 12, 0.5) : ""}${l.k == "bar" ? "" : noteFields(l.k == "solid" ? "pass" : "walk")}<div class="bs">${button("del", "통로 삭제", "d")}</div>`;
+  return `<h2>환승통로</h2><p class="n">역을 옮기면 통로도 따라와요.</p>${j ? `<div class="bs">${[j.a, j.b].map((s) => `<button class="b" data-st="${esc(s.id)}">${nameOf(s)}</button>`).join("")}</div>` : ""}<div class="f" style="font-size:13px;color:var(--ink2)">모양</div>${segmented("k", l.k, LINK_STYLES, 3)}${isTube(l.k) ? "" : field("color", "색", l.color, "color") + swatches}${rangeField("w", isTube(l.k) ? "전체 굵기" : "굵기", j?.w ?? 5, 2, l.k == "open" ? 60 : l.k == "bar" ? 40 : 20, 0.5)}${isTube(l.k) ? rangeField("e", "검은 테두리 굵기", j?.e ?? 2.6, 0.5, 12, 0.5) : ""}${isTube(l.k) ? "" : noteFields(l.k == "solid" ? "pass" : "walk")}<div class="bs">${button("del", "통로 삭제", "d")}</div>`;
 };
 
 /* 이 역에서 다른 역으로 가는 통로 */
@@ -340,7 +340,7 @@ const noteFields = (k: string) => {
 };
 
 function lineHtml(l: Line) {
-  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES, 3)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 속 점선은 선 안에 연한 토막이, 속 연하게는 진한 테두리 안에 연한 색이 들어가요. 범례에도 같은 모양으로 나와요.</p>${l.sty == "inlay" ? `${rangeField("iw", "속 점선 굵기(%)", l.iw ?? 62, 10, 90)}${rangeField("io", "속 점선 진하기(%)", l.io ?? 50, 10, 100)}<div class="bs">${button("inthin", "가늘고 또렷하게")}${button("insoft", "굵고 연하게")}</div>` : ""}${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${l.wip ? wipField() : ""}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}${segmented("sf", l.sf || "disc", SIGN_FORMS, 2)}${l.sf == "ring" || l.sf == "box" ? checkField("sc", "글자도 노선 색으로", l.sc) : ""}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${thruHtml(pathsOf(l))}${expressList(pathsOf(l))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
+  return `<h2>노선</h2>${field("ko", "노선 이름", l.ko)}${field("en", "영문 이름", l.en)}${field("color", "노선 색", l.color, "color")}${swatches}<div class="f" style="font-size:13px;color:var(--ink2)">선 모양</div>${segmented("sty", l.sty || "solid", LINE_STYLES, 3)}<p class="n">일반철도는 점선이나 철도 무늬, 광역철도는 두 줄로 구분해 보세요. 속 점선은 선 안에 연한 토막이, 속 연하게는 진한 테두리 안에 연한 색이 들어가요. 범례에도 같은 모양으로 나와요.</p>${l.sty == "inlay" ? `${rangeField("iw", "속 점선 굵기(%)", l.iw ?? 62, 10, 90)}${rangeField("io", "속 점선 진하기(%)", l.io ?? 50, 10, 100)}<div class="bs">${button("inthin", "가늘고 또렷하게")}${button("insoft", "굵고 연하게")}</div>` : ""}${rangeField("w", "굵기", l.w, 3, 40)}${(l.sty || "solid") == "solid" ? checkField("ring", "작은 역을 노선 색 고리로", l.ring) : ""}${checkField("wip", "노선 전체가 건설 중", l.wip)}${l.wip ? wipField() : ""}${checkField("leg", "범례에 넣기", l.leg)}<h3>노선 번호</h3>${signField(l)}${segmented("sf", l.sf || "disc", SIGN_FORMS, 2)}${l.sf == "ring" || l.sf == "box" ? checkField("sc", "글자도 노선 색으로", l.sc) : ""}<div class="bs">${button("signs", "노선 끝에 번호 달기")}${button("sign", "눌러서 놓기")}${button("nametag", "번호와 이름표 놓기")}</div><p class="n">띄어쓰기를 넣으면 두 줄로 나와요.</p>${thruHtml(pathsOf(l))}${expressList(pathsOf(l))}<div class="bs">${button("drawline", "이 노선 그리기", "k")}${button("del", "노선 삭제", "d")}</div>`;
 }
 
 /* 건설 중인 구간의 색. 지도 전체에 함께 적용된다 */

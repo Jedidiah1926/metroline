@@ -85,6 +85,7 @@ export function setTool(t: Tool) {
   app.tool = t;
   app.gather = false;
   app.linking = null;
+  app.tagLine = undefined;
   app.ghost = null;
   if (t != "sel") {
     const L = TOOL_LAYER[t];
@@ -384,6 +385,19 @@ export function clickTool(p: Vec, e: PointerEvent) {
       it: true,
       wt: 300,
     };
+    const l = lineOf(app.tagLine);
+    if (l)
+      Object.assign(n, {
+        ko: l.ko,
+        en: l.en,
+        color: l.color,
+        al: "start",
+        it: false,
+        wt: 500,
+        n: l.id,
+        es: 66,
+      });
+    app.tagLine = undefined;
     app.map.labels.push(n);
     app.tool = "sel";
     svg.style.cursor = "default";

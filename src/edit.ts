@@ -40,6 +40,7 @@ export function removeSelected() {
     if (x.t == "line") {
       app.map.paths = app.map.paths.filter((p) => p.line != x.id);
       app.map.icons = app.map.icons.filter((i) => i.kind != "n-" + x.id);
+      for (const l of app.map.labels) if (l.n == x.id) delete l.n;
       forget("l-" + x.id);
     }
   }
